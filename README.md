@@ -14,7 +14,7 @@ Programs were checked on 2026-11-21. The November and December calendars were re
 - November 30 was a plan during the original import. No set information confirmed completion in the updated calendar, so it remains a plan. The untitled November 22 page has no set data and is excluded. December had no entries through the 12th.
 - Source records have unknown duration and completed-set counts. They are not treated as completed detailed workout sessions.
 - No archive outside the selected October/November calendar views is imported. All original information remains accessible via source links.
-- New logs and set drafts persist in browser localStorage only. Training logs do not sync with Notion or between browsers.
+- Owner-only /api/workouts creates workout_records on first authenticated initialization and seeds 33 Notion records. Each browser merges training-journal-v1 once by ID; the original stays untouched. For other origins, export JSON there and import via Guide. Existing IDs including deletion markers win. Reload to refresh. Unfinished set checks stay local. No Notion write-back.
 - JSON backup export/import supports user-created records. No authentication secrets or private integrations are embedded.
 
 ## Weekly reports and InBody
