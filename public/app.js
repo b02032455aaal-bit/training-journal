@@ -77,7 +77,15 @@ async function syncWorkouts(){
   syncing=true;
   syncError='';
   try{
-    if(!ready)await workoutApi('POST',{init:true});
+    if(!ready){
+      const state=await workoutApi('POST',{init:true});
+      if(!state.backupAt){
+        const warn=document.createElement('div');
+        warn.className='storage-warning';warn.setAttribute('role','alert');
+        warn.textContent='本日のバックアップを確認できません。Cloudflareの実行ログを確認してください。';
+        $('main').before(warn);
+      }
+    }
     if(legacy.length){
       const marker=STORE+'-migrated';
       const ids=JSON.stringify(legacy.map(r=>r.id));

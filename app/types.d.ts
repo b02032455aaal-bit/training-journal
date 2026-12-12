@@ -5,6 +5,7 @@ declare module "*.html?raw" {
 declare namespace Cloudflare {
   interface Env {
     DB: D1Database;
+    ARCHIVE: D1Database;
     INBODY_OWNER?: string;
     ACCESS_ISSUER?: string;
     ACCESS_AUD?: string;

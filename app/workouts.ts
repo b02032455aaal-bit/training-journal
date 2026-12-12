@@ -1,3 +1,4 @@
+import { backup } from "./backup.ts";
 import { owner } from "./access.ts";
 import { seed } from "./workoutSeed.ts";
 
@@ -42,7 +43,8 @@ export async function workouts(req:Request, env:Cloudflare.Env) {
     if(req.method==="POST" && body.init===true){
       await db.prepare(schema).run();
       await db.prepare(insert).bind(user,JSON.stringify(seed)).all();
-      return reply(200);
+      try { return reply(200,{backupAt:await backup(env)}); }
+      catch { console.error("Daily D1 backup unavailable"); return reply(200,{backupAt:null}); }
     }
     if(req.method==="POST"){
       if(!Array.isArray(body.records)||!body.records.length||body.records.length>500||

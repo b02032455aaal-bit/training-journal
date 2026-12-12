@@ -43,3 +43,16 @@ Programs were checked on 2026-11-21. The November and December calendars were re
 - Added a mobile bottom navigation, horizontally scrollable program choices that keep the selected card visible, a compact calendar with day details, and a mobile record list.
 - Preserved the source prescriptions, imported records, and existing `training-journal-v1` localStorage format.
 - Verified in the Sites managed preview at desktop and 390px iframe widths: illustrations, navigation, program switching, set progress, automatic rest timer, session save/reload/detail, calendar selection/month navigation, and record search. Confirmed no horizontal page overflow on the tested mobile views. The temporary QA record and mobile wrapper were removed before publication.
+
+## D1 recovery
+The Worker stores a SHA-256 checked snapshot of both application tables (including deletion markers and revisions) in training-journal-backups. Days start at 03:00 JST. Retry slots at 04:00 and 05:00 and authenticated app startup fill a missing snapshot. The last 30 successful days are retained. A failed check raises a Worker log error and an in-app warning on load. No email is sent. This is a separate database in the same account. Add external copies for account-wide incidents. Monitor size before 1,800,000 UTF-8 bytes per snapshot. Update backup and recovery code before changing the schema. Never commit exports.
+
+Run node tests/backup.mjs to verify offline recovery. For an actual restore, use a private directory and Node 22.13+ with authenticated Wrangler. Replace the date with the snapshot day. Use a UTF-8 shell (PowerShell 7+ or bash).
+```sh
+mkdir -p private-backups
+npx wrangler d1 execute training-journal-backups --remote --json --command="SELECT * FROM snapshots WHERE day='2026-12-12'" > private-backups/source.json
+node scripts/restore-backup.mjs private-backups/source.json private-backups/recovered.sql
+npx wrangler d1 create training-journal-restore
+npx wrangler d1 execute training-journal-restore --remote --file=private-backups/recovered.sql
+```
+Only use a fresh empty recovery DB. Check COUNT(payload) for both tables against the printed counts, inspect dates and compare recent writes before any explicit binding cutover. Keep the original DB for rollback. Recreate any new indexes/triggers separately (the current schema has only primary keys).

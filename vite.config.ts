@@ -43,7 +43,9 @@ export default defineConfig(async () => {
         inspectorPort: false,
         config: {
           main: "./worker/index.ts",
-          d1_databases: [{ binding: "DB", database_name: "training-journal-db", database_id: "13061f6e-4c6c-44e9-9051-a2113f405490" }],
+          d1_databases: [{ binding: "DB", database_name: "training-journal-db", database_id: "13061f6e-4c6c-44e9-9051-a2113f405490" },
+            { binding: "ARCHIVE", database_name: "training-journal-backups", database_id: "2eeab55b-c102-4d72-b22d-3de2791d647d" }],
+          triggers: { crons: ["0 18,19,20 * * *"] },
           compatibility_flags: ["nodejs_compat"],
         },
       }),
