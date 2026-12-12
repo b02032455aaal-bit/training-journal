@@ -1,6 +1,4 @@
-import { gunzipSync } from "node:zlib";
-import { Buffer } from "node:buffer";
-
+import { owner } from "./access.ts";
 // YYYYMMDDhhmmss JST, weight, skeletal muscle, soft lean mass, fat mass,
 // BMI, fat percent, BMR, score, waist, visceral level, body water, SMI.
 type Row = [string, ...(number | null)[]];
@@ -23,18 +21,14 @@ function reply(body: object, status = 200) {
   return Response.json(body, { status, headers: {
     "Cache-Control": "private, no-store, max-age=0",
     "CDN-Cache-Control": "no-store",
-    "Vary": "Cookie, oai-authenticated-user-id, oai-authenticated-user-email",
+    "Vary": "Cookie, Cf-Access-Jwt-Assertion",
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
     "X-Robots-Tag": "noindex, noarchive"
   }});
 }
 async function readHistory(config: Cloudflare.Env, id: string) {
-  const a = config.INBODY_DATA_0, b = config.INBODY_DATA_1;
-  if (!a || !b) throw Error("Missing data");
-  const initial: Row[] = JSON.parse(gunzipSync(Buffer.from(a + b, "base64")).toString("utf8"));
-  if (!Array.isArray(initial) || !initial.every(validRow)) throw Error("Invalid data");
-  const rows = new Map(initial.map(r => [r[0],r]));
+  const rows = new Map<string, Row>();
   const {results} = await config.DB.prepare("SELECT stamp, payload FROM inbody_changes WHERE user_id = ?")
     .bind(id).all<{stamp:string, payload:string|null}>();
   for (const {stamp,payload} of results) {
@@ -49,12 +43,8 @@ async function readHistory(config: Cloudflare.Env, id: string) {
 }
 
 export async function handleMeasurementRequest(request:Request, config:Cloudflare.Env) {
-  // Sites supplies verified viewer identity. Never accept an identifier from the client.
-  const id = request.headers.get("oai-authenticated-user-id")?.trim();
-  const account = request.headers.get("oai-authenticated-user-email")?.trim().toLowerCase();
-  if (!id || !account) return reply({state:"anonymous"}, request.method === "GET" ? 200 : 401);
-  if (!config.INBODY_OWNER || account !== config.INBODY_OWNER.trim().toLowerCase())
-    return reply({state:"restricted"},403);
+  const id = await owner(request, config);
+  if (typeof id === "number") return reply({state:id === 503 ? "unavailable" : id === 401 ? "anonymous" : "restricted"},id);
   try {
     if (request.method !== "GET") {
       if (!["PUT","DELETE"].includes(request.method) ||
@@ -73,7 +63,7 @@ export async function handleMeasurementRequest(request:Request, config:Cloudflar
       const current = await readHistory(config, id);
       if (stamp && !current.has(stamp)) return reply({state:"missing"},409);
       if (!remove && row[0] !== stamp && current.has(row[0])) return reply({state:"duplicate"},409);
-      // A null override also hides an original reading after deletion or a time change.
+      // Keep deletion markers so imports cannot silently restore deleted measurements.
       const change = (key:string, payload:string|null) => config.DB.prepare(
         "INSERT INTO inbody_changes(user_id, stamp, payload) VALUES (?, ?, ?) " +
         "ON CONFLICT(user_id, stamp) DO UPDATE SET payload = excluded.payload"

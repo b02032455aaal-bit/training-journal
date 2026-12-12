@@ -20,9 +20,10 @@ Programs were checked on 2026-11-21. The November and December calendars were re
 ## Weekly reports and InBody
 
 - Week starts on Monday in Japan. Count each recorded local workout once. Exclude rest, plans, future dates and unclassified source pages. Count matching same-day Notion titles once while preserving all source pages in the archive. Show distinct workout days independently.
-- Measurement data is returned by the server to the authenticated site owner only. The server compares the Sites-provided email with the private owner setting and scopes updates to the verified site user ID. Do not put personal measurement values in source files, browser storage or build inputs.
-- The server reads a gzip-compressed JSON array encoded as base64 from two ordered secret bindings. Rows use the timestamp and field order in app/measurements.ts. Optional metrics are nullable. Edits and tombstones are stored in the DB binding. The first migration is in drizzle/.
-- The public journal's JSON backup contains local workout logs only. The separate InBody history requires the site owner's ChatGPT account.
+- Cloudflare Access protects gym-tyo.com. Set ACCESS_ISSUER to the HTTPS team origin, ACCESS_AUD to the application audience tag and INBODY_OWNER to the permitted email using Worker secrets. Configure before deploying. Do not commit values. Restrict other routes and preview domains separately.
+- Apply drizzle/0000_inbody.sql only for an empty database. The DB binding stores all measurements under owner-v1. No initial data secrets are needed. Import measurements privately after authentication checks. The workout log remains browser-local in this phase.
+- Run node tests/owner.mjs using Node 24 for synthetic authentication and storage tests.
+- The public journal's JSON backup contains local workout logs only. The separate InBody history requires the configured Cloudflare Access identity.
 - Run node --check on public/app.js, public/data.js, public/progress.js and public/running.js. Check TypeScript and build before deploying. Exercise the public screen and responsive layouts in the managed preview.
 
 ## Exercise artwork and personal running — 2026-11-21

@@ -6,7 +6,7 @@ declare namespace Cloudflare {
   interface Env {
     DB: D1Database;
     INBODY_OWNER?: string;
-    INBODY_DATA_0?: string;
-    INBODY_DATA_1?: string;
+    ACCESS_ISSUER?: string;
+    ACCESS_AUD?: string;
   }
 }

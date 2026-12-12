@@ -3,8 +3,7 @@ const Progress = (()=>{
 
   let reportStart, metric=1, period=90, page=0;
   let bodyState='loading', readings=[], fetching=false;
-  const signin='/signin-with-chatgpt?return_to=%2F%3Fopen%3Dinbody';
-  const signout='/signout-with-chatgpt?return_to=%2F';
+  const signout='/cdn-cgi/access/logout';
   const monday=d=>plusDays(d,-((dow(d)+6)%7));
   const md=d=>`${+d.slice(5,7)}/${+d.slice(8)}`;
   const current=()=>monday(today);
@@ -119,8 +118,8 @@ const Progress = (()=>{
     return `<section class="panel private-intro">
         <span class="private-mark">${icon('inbody')}</span>
         <div>${scaleBadge()}<h2>${isError?'測定記録を読み込めませんでした':restricted?'このアカウントでは表示できません':'InBodyの測定記録を開く'}</h2>
-          <p>${isError?'接続を確認して、もう一度お試しください。':'測定値を表示・編集できるのは、サイトを作成した本人だけです。所有者のChatGPTアカウントでログインしてください。'}</p>
-          ${isError?'<button class="button primary" data-ib="retry">再読み込み</button>':`<a class="button primary" href="${restricted?signout:signin}" target="_top">${restricted?'いったんログアウト':'ChatGPTでログイン'} ${icon('arrow')}</a>`}
+          <p>${isError?'接続を確認して、もう一度お試しください。':'測定値を表示・編集できるのは、サイトを作成した本人だけです。所有者のCloudflareアカウントでログインしてください。'}</p>
+          ${isError?'<button class="button primary" data-ib="retry">再読み込み</button>':`<a class="button primary" href="${signout}" target="_top">${restricted?'いったんログアウト':'Cloudflareでログイン'} ${icon('arrow')}</a>`}
         </div>
       </section>
       <section class="panel private-features">
