@@ -1,0 +1,69 @@
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+body {padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)}
+.sidebar {left:var(--safe-left);top:var(--safe-top);bottom:var(--safe-bottom);z-index:50}
+.sidebar>* {flex-shrink:0}
+.install-link {
+  margin-top:16px;display:flex;align-items:center;justify-content:center;gap:6px;
+  min-height:46px;border:0;border-radius:10px;color:#2149bd;background:#edf2ff;
+  font-size:14px;font-weight:650;padding:8px 2px;
+}
+.install-link:hover {background:#e0e9ff}
+.install-link svg {width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#install-dialog {width:min(460px,calc(100vw - 28px));font-size:16px;line-height:1.7}
+#install-dialog .dialog-heading {align-items:center;gap:14px;margin-bottom:16px}
+#install-dialog img {border-radius:14px}
+#install-dialog .eyebrow {font-size:12px;letter-spacing:1px}
+#install-dialog h2 {font-size:clamp(16px,4.6vw,21px);margin:1px 0 0}
+#install-dialog form {margin-left:auto}
+#install-dialog p {margin:0 0 16px}
+#install-now {width:100%;min-height:48px;font-size:16px;margin-bottom:16px}
+#install-dialog details {border-top:1px solid var(--line)}
+#install-dialog summary {padding:14px 0;cursor:pointer;font-weight:650;color:#2149bd}
+#install-dialog ol {margin:0 0 18px;padding-left:1.5em}
+#install-dialog li+li {margin-top:8px}
+#install-dialog .install-note {background:var(--bg);font-size:14px;color:#4d5e78;margin:6px 0 0;padding:14px;border-radius:10px}
+#network-notice, .offline dialog[open]:is(#record-dialog,#detail-dialog,#measure-dialog)::before {
+  display:block;background:#fff3d5;color:#734608;padding:10px 16px;font-size:14px;text-align:center;
+}
+.offline dialog[open]:is(#record-dialog,#detail-dialog,#measure-dialog)::before {
+  content:"オフラインです。接続が戻ってから保存してください。";margin-bottom:14px;border-radius:8px;
+}
+dialog {max-height:calc(100dvh - var(--safe-top) - var(--safe-bottom) - 28px);overscroll-behavior:contain}
+@media (max-width:760px) {
+  .topbar {top:var(--safe-top)}
+  .mobile-nav {padding-left:calc(8px + var(--safe-left));padding-right:calc(8px + var(--safe-right))}
+  .session-bottom {left:calc(9px + var(--safe-left));right:calc(9px + var(--safe-right))}
+  .timer {right:calc(14px + var(--safe-right))}
+  .toast {bottom:calc(90px + var(--safe-bottom))}
+  body[data-view="programs"] .toast {bottom:calc(188px + var(--safe-bottom))}
+  .icon-button,.timer .icon-button {width:44px;height:44px}
+  .topbar-right .button,.quick-week,.quick-body,.dialog-actions button {min-height:44px}
+  body :is(input:not([type=checkbox],[type=range]),select,textarea) {font-size:16px!important;min-width:0}
+  .mobile-nav a {font-size:12px}
+  .mobile-nav a span {white-space:nowrap}
+}
+@media(max-width:385px) {
+  #install-dialog {padding:18px 16px}
+  #install-dialog .dialog-heading {gap:9px}
+  #install-dialog img {width:40px;height:40px;border-radius:10px}
+  #install-dialog .eyebrow {letter-spacing:0}
+  .mobile-nav {padding-inline:3px}
+  .mobile-nav a {letter-spacing:-.5px}
+}
+@media(max-height:500px) and (min-width:761px) {
+  .session-bottom {bottom:calc(8px + var(--safe-bottom));right:calc(20px + var(--safe-right));left:calc(215px + var(--safe-left))}
+}
+@media(max-width:385px) {
+  .session-actions .muted-button {white-space:nowrap;font-size:12px;padding-inline:3px;min-height:44px}
+  .session-actions .button {padding-inline:8px;font-size:12px}
+  .session-actions .button svg {display:none}
+}
+@media(max-width:350px) {
+  .session-bottom {gap:6px;padding-inline:8px}
+  .session-actions .button {font-size:11px}
+}

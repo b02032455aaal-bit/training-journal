@@ -56,3 +56,20 @@ npx wrangler d1 create training-journal-restore
 npx wrangler d1 execute training-journal-restore --remote --file=private-backups/recovered.sql
 ```
 Only use a fresh empty recovery DB. Check COUNT(payload) for both tables against the printed counts, inspect dates and compare recent writes before any explicit binding cutover. Keep the original DB for rollback. Recreate any new indexes/triggers separately (the current schema has only primary keys).
+
+## Mobile installation
+
+Sign in at https://gym-tyo.com/ and open ホーム画面に追加 from the sidebar.
+On iOS use Safari's share sheet and enable web app mode if offered.
+On Android use the install prompt or Chrome's menu. An installed app
+may require a fresh Access login. Save unfinished sessions before switching
+browsing contexts because set drafts are local to each context.
+
+The manifest link includes credentials for Cloudflare Access. Keep the manifest,
+icons and service worker on the same origin. The service worker never writes
+Cache Storage, never intercepts APIs or Access paths, and only returns a
+self-contained rest timer on a failed network request to the journal root.
+Authentication redirects and HTTP errors pass through. An online visit is
+required to register the worker. Records require connectivity and owner
+authentication. Reconnecting does not replay writes. Retry unsaved edits manually.
+Run node tests/pwa.mjs for manifest, icon, route isolation and timer checks.

@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "Training Journal",
+  "short_name": "トレーニング日誌",
+  "description": "筋トレとランニングの記録、週間レポート、InBodyの測定履歴。",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#365fe7",
+  "icons": [
+    { "src": "/icons/journal-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "/icons/journal-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/icons/journal-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "筋トレメニュー", "url": "/#programs" },
+    { "name": "ランニング", "url": "/#programs/running" },
+    { "name": "InBody", "url": "/#inbody" }
+  ]
+}

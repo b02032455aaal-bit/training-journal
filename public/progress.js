@@ -234,7 +234,7 @@ const Progress = (()=>{
     paintBody();
   }
   async function loadBody(){
-    if(fetching)return;
+    if(fetching||!navigator.onLine||$('#measure-dialog').open)return;
     fetching=true;
     const rev=++revision;
     try {
@@ -249,6 +249,10 @@ const Progress = (()=>{
     } finally { if(rev===revision)fetching=false; }
   }
   async function saveMeasurement(form,remove=false){
+    if(!navigator.onLine){
+      $('#measure-error').textContent='オフラインです。接続が戻ったら、もう一度操作してください。';
+      return;
+    }
     const stamp=form.elements.stamp.value||null;
     const values=new FormData(form);
     const key=values.get('date').replaceAll('-','')+values.get('time').replace(':','');
@@ -350,6 +354,9 @@ const Progress = (()=>{
     $('#measure-dialog').addEventListener('close',e=>{if(!e.target.open)e.target.replaceChildren();});
     window.addEventListener('pagehide',()=>{revision++;fetching=false;clearMeasurements('loading');});
     window.addEventListener('pageshow',e=>{if(e.persisted){refreshDay();afterRender();}});
+    window.addEventListener('online',()=>{
+      if(currentView==='overview'||currentView==='inbody')loadBody();
+    });
     document.addEventListener('visibilitychange',()=>{
       if(!document.hidden){
         refreshDay();
