@@ -84,6 +84,7 @@ const Progress = (()=>{
           <div class="week-bars">${weeks.slice().reverse().map(a=>`<button data-week="${a.start}" aria-pressed="${a.start===reportStart}" aria-label="${weekRange(a.start)} ${a.total}回 ${a.active}日"><span>${a.start===thisWeek?'今週':weekRange(a.start)}</span><i><em style="width:${a.total/max*100}%"></em></i><strong>${a.total}回</strong><small>${a.active}日</small></button>`).join('')}</div>
         </section>
       </div>
+      ${Analysis.link()}
       <details class="panel count-notes"><summary>実施回数の数え方と記録の範囲</summary>
         <p>日本時間の月曜始まりです。同じ日に筋トレとランニングを行った場合は「2回・1日」と表示します。予定・未来日・休養／リカバリー・Notionの未分類「朝」は除きます。InBodyの測定やルーティンの表示だけでは増えません。</p>
         <p>Notionの同日・同名のページは、実施回数では1回にまとめ、記録一覧ではすべて残しています。アプリで入力した実施記録は1件ずつ数えます。0回は実施記録がないことを表します。</p>
@@ -195,7 +196,7 @@ const Progress = (()=>{
       <p class="body-security">${icon('lock')}測定記録は所有者のアカウントで保存されます。<a href="${signout}" target="_top">ログアウト</a></p>`;
   }
   function bodyView(){
-    return heading('InBody 体組成','最新の測定結果と、これまでの変化。')+`<div id="body-content">${fullBody()}</div>`;
+    return heading('InBody 体組成','最新の測定結果と、これまでの変化。')+Analysis.link()+`<div id="body-content">${fullBody()}</div>`;
   }
 
 
@@ -222,6 +223,7 @@ const Progress = (()=>{
     dialog.showModal();dialog.scrollTop=0;
   }
   function paintBody(){
+    if($('#analysis-content'))Analysis.refresh();
     if($('#body-content')) $('#body-content').innerHTML=fullBody();
     if($('#body-home')) $('#body-home').innerHTML=homeBody();
   }
@@ -292,7 +294,7 @@ const Progress = (()=>{
     const w=week(current());
     $('#quick-week').innerHTML=`${icon('weekly')}今週 <b>${w.total}回</b>`;
     $('#quick-week').setAttribute('aria-label',`今週のトレーニング ${w.total}回、週間レポートへ`);
-    if((currentView==='overview'||currentView==='inbody')&&bodyState==='loading')loadBody();
+    if((['overview','inbody','analysis'].includes(currentView))&&bodyState==='loading')loadBody();
   }
   function refreshDay(){
     const updated=toDate(new Date());
@@ -355,16 +357,17 @@ const Progress = (()=>{
     window.addEventListener('pagehide',()=>{revision++;fetching=false;clearMeasurements('loading');});
     window.addEventListener('pageshow',e=>{if(e.persisted){refreshDay();afterRender();}});
     window.addEventListener('online',()=>{
-      if(currentView==='overview'||currentView==='inbody')loadBody();
+      if(['overview','inbody','analysis'].includes(currentView))loadBody();
     });
     document.addEventListener('visibilitychange',()=>{
       if(!document.hidden){
         refreshDay();
-        if((currentView==='overview'||currentView==='inbody')&&!$('#measure-form')?.dataset.busy)loadBody();
+        if((['overview','inbody','analysis'].includes(currentView))&&!$('#measure-form')?.dataset.busy)loadBody();
       }
     });
     setInterval(refreshDay,60000);
   }
-  return {init,afterRender,summary,weekly,bodyView,count};
+  return {init,afterRender,summary,weekly,bodyView,count,sessions,
+    composition:()=>({readings:bodyState==='owner'?readings:[],bodyState,fields})};
 
 })();

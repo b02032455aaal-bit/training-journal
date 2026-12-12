@@ -9,6 +9,19 @@ const insert = `INSERT INTO workout_records(user_id,id,payload)
  SELECT ?,json_extract(value,'$.id'),value FROM json_each(?) WHERE 1
  ON CONFLICT(user_id,id) DO NOTHING RETURNING id`;
 const localId = (x:unknown) => typeof x==="string" && /^local-[a-zA-Z0-9_-]{1,120}$/.test(x);
+// Optional on legacy records. Prescribed sets in r.sets keep their original meaning.
+function validExercises(list: unknown) {
+  if (!Array.isArray(list) || list.length > 40) return false;
+  let count=0;
+  return list.every(ex => {
+    if (!ex || typeof ex.name!=="string" || !ex.name.trim() || ex.name.length>80 ||
+        !["total","pair","added"].includes(ex.mode) ||
+        !Array.isArray(ex.sets) || !ex.sets.length || (count+=ex.sets.length)>250) return false;
+    return ex.sets.every((s:any) => s && Number.isFinite(s.kg) && s.kg>=0 && s.kg<=2000 &&
+      Math.abs(s.kg*100-Math.round(s.kg*100))<1e-7 &&
+      Number.isInteger(s.reps) && s.reps>0 && s.reps<=1000 && typeof s.warmup==="boolean");
+  });
+}
 function valid(r:any) {
   return r && localId(r.id) && r.origin==="local" &&
     typeof r.date==="string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) &&
@@ -18,6 +31,7 @@ function valid(r:any) {
     r.name.trim() && r.name.length<=100 && typeof (r.note??"")==="string" &&
     (r.note??"").length<=2000 && typeof (r.effort??"")==="string" &&
     (r.duration==null || Number.isFinite(r.duration) && r.duration>0 && r.duration<=1440) &&
+    (r.exercises===undefined || (validExercises(r.exercises) && (!r.exercises.length || r.type!=="recovery"))) &&
     (r.sets==null || Array.isArray(r.sets) && r.sets.every((s:any)=>s && typeof s.name==="string")) &&
     JSON.stringify(r).length<=32000;
 }
@@ -52,7 +66,18 @@ export async function workouts(req:Request, env:Cloudflare.Env) {
       const {results}=await db.prepare(insert).bind(user,JSON.stringify(body.records)).all<{id:string}>();
       return reply(200,{added:results.map(x=>x.id)});
     }
-    if(!localId(body.id)||!Number.isSafeInteger(body.revision)||body.revision<0) return reply(400);
+    if(!Number.isSafeInteger(body.revision)||body.revision<0) return reply(400);
+    // Annotate the D1 copy only. Do not replace the source or add a second session.
+    if(req.method==="PUT" && seed.some(r=>r.id===body.id && r.status==="recorded" && r.type!=="other")){
+      if(!body.revision || body.record!==undefined || !validExercises(body.exercises) ||
+        JSON.stringify(body.exercises).length>25000) return reply(400);
+      const {results}=await db.prepare(`UPDATE workout_records
+        SET payload=json_set(payload,'$.exercises',json(?)),revision=revision+1
+        WHERE user_id=? AND id=? AND revision=? AND payload IS NOT NULL RETURNING id`)
+        .bind(JSON.stringify(body.exercises),user,body.id,body.revision).all();
+      return results.length?reply(200,{revision:body.revision+1}):reply(409);
+    }
+    if(!localId(body.id)) return reply(400);
     const remove=req.method==="DELETE";
     if(!remove && (!valid(body.record)||body.record.id!==body.id)) return reply(400);
     if(!body.revision && remove) return reply(400);

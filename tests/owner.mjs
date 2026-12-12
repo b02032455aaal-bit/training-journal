@@ -64,3 +64,35 @@ assert.equal((await read()).length,34);
 assert.equal((await request('POST',{records:[{...run,date:'2026-02-31'}]})).status,400);
 assert.equal(sqlite.prepare('select count(*) n from inbody_changes').get().n,1);
 console.log('PASS workouts seed, auth, merge, edit, conflict, deletion, InBody isolation');
+
+const exercise={name:'ベンチプレス',mode:'total',sets:[
+  {kg:50,reps:10,warmup:true},{kg:92.5,reps:5,warmup:false},{kg:100,reps:2,warmup:false}
+]};
+const detailed={...lift,id:'local-test-lifts',exercises:[exercise]};
+const create=(record)=>request('PUT',{id:record.id,record,revision:0});
+for(const change of [{kg:-1},{kg:5.789},{reps:0},{reps:2.5},{reps:'7'},{warmup:null}]){
+  const invalid={...exercise,sets:[{...exercise.sets[0],...change}]};
+  assert.equal((await create({...detailed,exercises:[invalid]})).status,400);
+  assert.equal((await request('POST',{records:[{...detailed,exercises:[invalid]}]})).status,400);
+}
+for(const invalid of [{name:' '},{mode:'bad'},{sets:[]},{sets:Array(251).fill(exercise.sets[0])}])
+  assert.equal((await create({...detailed,exercises:[{...exercise,...invalid}]})).status,400);
+assert.equal((await create({...detailed,type:'recovery'})).status,400);
+assert.equal((await create(detailed)).status,200);
+assert.deepEqual((await read()).find(r=>r.id===detailed.id),{...detailed,revision:1});
+assert.equal((await request('PUT',{id:detailed.id,record:{...detailed,exercises:[]},revision:1})).status,200);
+assert.deepEqual((await read()).find(r=>r.id===detailed.id).exercises,[]);
+const original=(await read()).find(r=>r.id==='notion-0');
+const supplement={id:original.id,revision:original.revision,exercises:[exercise]};
+assert.equal((await request('PUT',supplement,'')).status,401);
+assert.equal((await request('PUT',{...supplement,record:detailed})).status,400);
+assert.equal((await request('PUT',{...supplement,exercises:[{}]})).status,400);
+assert.equal((await request('PUT',{...supplement,id:'notion-32'})).status,400);
+assert.equal((await request('DELETE',supplement)).status,400);
+assert.equal((await request('PUT',supplement)).status,200);
+assert.equal((await request('PUT',supplement)).status,409);
+assert.deepEqual((await read()).find(r=>r.id===original.id),{...original,exercises:[exercise],revision:2});
+assert.equal((await request('PUT',{...supplement,revision:2,exercises:[]})).status,200);
+assert.equal((await read()).length,35);
+assert.equal(sqlite.prepare('select count(*) n from inbody_changes').get().n,1);
+console.log('PASS sets, bounds, API persistence, immutable Notion source, concurrent edits and annotation removal');

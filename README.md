@@ -73,3 +73,15 @@ Authentication redirects and HTTP errors pass through. An online visit is
 required to register the worker. Records require connectivity and owner
 authentication. Reconnecting does not replay writes. Retry unsaved edits manually.
 Run node tests/pwa.mjs for manifest, icon, route isolation and timer checks.
+
+## Set logging and weekly analysis
+
+At /#analysis, compare weekly training and daily-last InBody measurements aggregated to weekly means. The range ends today (Japan time) and starts on a Monday. Training frequency uses the existing weekly deduplication rules. Missing loads and body measurements stay missing. The two comparison endpoints are the first and last weeks containing both workout and measurement data. The current week can be partial.
+
+The optional workout payload field exercises holds a list of {name, mode, sets} entries. Each set has {kg, reps, warmup}. Modes are total (total external weight), pair (one dumbbell multiplied by two) and added (external resistance only). Body weight is excluded. A warmup is retained but does not count toward volume, working sets or strength peaks. A program's completion checklist and target ranges remain in the legacy sets field. No planned values are inferred from these fields.
+
+The three standard lifts use a rolling 28-day best for each week ending Sunday, or today in the current week. The sums for highest actual external weight and for estimated 1RM are independent. A sum requires three qualifying lifts. The application uses actual singles and the [Epley formula](https://www.rcp.ac.uk/media/j1llw4ul/pr_faqs_v51_aug_2025.pdf#page=18) for 2–10 repetitions, excluding added-only loads. These estimates do not imply a tested maximum.
+
+D1 table layout, access checks and daily snapshots stay unchanged. A Notion supplement can only update exercises on the D1 copy of a completed classified seed, using its revision. It does not alter the source, create an additional session, or modify InBody. JSON exports still contain only local-origin sessions. Use D1 backups to restore the Notion supplements.
+
+Run node tests/analysis.mjs, node tests/owner.mjs, node tests/backup.mjs and node tests/pwa.mjs before release.

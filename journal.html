@@ -19,10 +19,14 @@
   <link rel="stylesheet" href="running.css">
   <link rel="stylesheet" href="progress.css?v=20261212d1">
   <link rel="stylesheet" href="/pwa.css?v=1">
+  <link rel="stylesheet" href="strength.css?v=1">
   <script defer src="data.js?v=20261212d1"></script>
   <script defer src="running.js"></script>
-  <script defer src="progress.js?v=20261212pwa"></script>
-  <script defer src="app.js?v=20261212pwa"></script>
+  <script defer src="lift-model.js?v=1"></script>
+  <script defer src="lift-editor.js?v=1"></script>
+  <script defer src="analysis.js?v=1"></script>
+  <script defer src="progress.js?v=20261212strength"></script>
+  <script defer src="app.js?v=20261212strength"></script>
 </head>
 <body data-view="overview">
   <a class="skip" href="#main">コンテンツへ移動</a>
@@ -61,7 +65,7 @@
     </details>
     <p class="install-note">初回起動時に再ログインを求められることがあります。保存済みの記録はログイン後に同期します。未保存のセットは追加前に記録してください。</p>
   </dialog>
-  <dialog id="record-dialog" aria-labelledby="record-title"><form id="record-form"><div class="dialog-heading"><div><span class="eyebrow">TRAINING LOG</span><h2 id="record-title">トレーニングを記録</h2></div><button class="icon-button" type="button" data-close aria-label="閉じる">×</button></div><input type="hidden" name="recordId"><div class="form-grid"><label>日付<input required type="date" name="date"></label><label>種別<select name="type"><option value="strength">筋力トレーニング</option><option value="running">ランニング</option><option value="hybrid">HYROX / F45</option><option value="personal">パーソナル</option><option value="recovery">休養 / リカバリー</option><option value="other">未分類</option></select></label><label class="full">ステータス<select name="status"><option value="recorded">実施済み</option><option value="planned">予定</option></select></label><label class="full">メニュー名<input name="name" maxlength="100" required placeholder="例：背中 / 肩" autocomplete="off"></label><label>時間（分・任意）<input name="duration" type="number" min="1" max="1440" placeholder="60"></label><label>体感強度（任意）<select name="effort"><option value="">未選択</option><option value="軽め">軽め</option><option value="適度">適度</option><option value="きつい">きつい</option></select></label><label class="full">メモ<textarea name="note" maxlength="2000" rows="3" placeholder="重量、回数、今日のコンディションなど"></textarea></label></div><div id="session-summary" class="form-summary" hidden></div><p class="form-caption">本人専用のクラウドに保存されます。Notionへは反映されません。</p><div class="dialog-actions"><button type="button" class="button secondary" data-close>キャンセル</button><button class="button primary" type="submit">記録を保存</button></div></form></dialog>
+  <dialog id="record-dialog" aria-labelledby="record-title"><form id="record-form"><div class="dialog-heading"><div><span class="eyebrow">TRAINING LOG</span><h2 id="record-title">トレーニングを記録</h2></div><button class="icon-button" type="button" data-close aria-label="閉じる">×</button></div><input type="hidden" name="recordId"><div class="form-grid"><label>日付<input required type="date" name="date"></label><label>種別<select name="type"><option value="strength">筋力トレーニング</option><option value="running">ランニング</option><option value="hybrid">HYROX / F45</option><option value="personal">パーソナル</option><option value="recovery">休養 / リカバリー</option><option value="other">未分類</option></select></label><label class="full">ステータス<select name="status"><option value="recorded">実施済み</option><option value="planned">予定</option></select></label><label class="full">メニュー名<input name="name" maxlength="100" required placeholder="例：背中 / 肩" autocomplete="off"></label><section id="lift-editor" class="full" aria-label="種目とセット"></section><label>時間（分・任意）<input name="duration" type="number" min="1" max="1440" placeholder="60"></label><label>体感強度（任意）<select name="effort"><option value="">未選択</option><option value="軽め">軽め</option><option value="適度">適度</option><option value="きつい">きつい</option></select></label><label class="full">メモ<textarea name="note" maxlength="2000" rows="3" placeholder="重量、回数、今日のコンディションなど"></textarea></label></div><div id="session-summary" class="form-summary" hidden></div><p class="form-caption">本人専用のクラウドに保存されます。Notionへは反映されません。</p><div class="dialog-actions"><button type="button" class="button secondary" data-close>キャンセル</button><button class="button primary" type="submit">記録を保存</button></div></form></dialog>
   <dialog id="measure-dialog" aria-labelledby="measure-title"></dialog>
   <dialog id="detail-dialog" aria-labelledby="detail-title"><div id="detail-content"></div></dialog>
   <div class="timer" id="timer" hidden role="region" aria-label="休憩タイマー"><div><span class="tiny-label">休憩タイマー</span><strong id="timer-display">01:00</strong></div><button id="timer-pause" class="icon-button" aria-label="タイマーを一時停止">Ⅱ</button><button id="timer-close" class="icon-button" aria-label="タイマーを閉じる">×</button></div>
