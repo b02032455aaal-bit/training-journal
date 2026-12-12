@@ -1,0 +1,44 @@
+# Training Journal
+
+Japanese personal training site. Vinext serves the journal shell from `journal.html`, static assets from `public/`, and a protected measurement API. The Sites build generates `dist/`.
+
+## Source and scope
+
+Source: https://intriguing-snake-5bf.notion.site/24829078737c47509997f047b063c847
+Programs were checked on 2026-11-21. The November and December calendars were rechecked on 2026-12-12. No original Notion content was modified.
+
+- Three programs and the weekly routine come from the 2026 Q3 section. Q4 had no program contents exposed.
+- Program prescriptions use the stated set counts, not checkbox numbering (which is inconsistent on the source).
+- The selected October and November calendar views contain 33 source pages: September spillover 2, October 22, November 9. Dates were verified against the rendered day columns. All 19 previously imported record IDs are preserved; 5 October and 9 November pages were added.
+- Distinct source pages sharing a date/name remain distinct records. The November 9 page titled 朝 has no specified training type and is classified as 未分類.
+- November 30 was a plan during the original import. No set information confirmed completion in the updated calendar, so it remains a plan. The untitled November 22 page has no set data and is excluded. December had no entries through the 12th.
+- Source records have unknown duration and completed-set counts. They are not treated as completed detailed workout sessions.
+- No archive outside the selected October/November calendar views is imported. All original information remains accessible via source links.
+- New logs and set drafts persist in browser localStorage only. Training logs do not sync with Notion or between browsers.
+- JSON backup export/import supports user-created records. No authentication secrets or private integrations are embedded.
+
+## Weekly reports and InBody
+
+- Week starts on Monday in Japan. Count each recorded local workout once. Exclude rest, plans, future dates and unclassified source pages. Count matching same-day Notion titles once while preserving all source pages in the archive. Show distinct workout days independently.
+- Measurement data is returned by the server to the authenticated site owner only. The server compares the Sites-provided email with the private owner setting and scopes updates to the verified site user ID. Do not put personal measurement values in source files, browser storage or build inputs.
+- The server reads a gzip-compressed JSON array encoded as base64 from two ordered secret bindings. Rows use the timestamp and field order in app/measurements.ts. Optional metrics are nullable. Edits and tombstones are stored in the DB binding. The first migration is in drizzle/.
+- The public journal's JSON backup contains local workout logs only. The separate InBody history requires the site owner's ChatGPT account.
+- Run node --check on public/app.js, public/data.js, public/progress.js and public/running.js. Check TypeScript and build before deploying. Exercise the public screen and responsive layouts in the managed preview.
+
+## Exercise artwork and personal running — 2026-11-21
+
+- All 12 strength exercise cards have illustrations appropriate to the movement. Superset art depicts both exercises. Nine new assets (eight strength illustrations and a treadmill runner) complement the existing three. See `docs/illustrations.md` for prompts and asset paths.
+- A running view at `#programs/running` offers the user's 60-minute Zone 2 plan separately from the original Q3 pace-run guide. It is accessible from programs, home and the guide.
+- User-provided figures: Zepp Zone 2 136–147 bpm, 145 bpm adjustment cue, cruise target 138–143 bpm, app-estimated LTHR 169 bpm, reported race peak/average 200/179 bpm, HYROX duration 1:20:48 and average run pace 4:30/km. These are labeled reported/app-estimated values, not independently measured physiology.
+- The provided phase table (0–10, 10–35, 35–60 minutes) is used; 20/40 minutes are hydration checks, not phase boundaries. The user’s unsupported population rankings, inferred LTHR of 175–180 and guaranteed HR response claims are not presented as facts.
+- Elapsed time and heart rate are manual inputs. There is no Zepp connection or automatic alert. The record form has a note template for actual average HR, time in the zone, first/second half HR and setting changes. It does not invent measured outcomes.
+- Background references: [AHA target heart rates](https://www.heart.org/en/healthy-living/exercise-and-physical-activity/fitness-basics/target-heart-rates/), [Polar factors affecting HR](https://support.polar.com/uk-en/heart_rate_based_training), [Polar lactate threshold measurement](https://www.polar.com/us-en/guide/heart-rate-data-analysis). Personal targets originate from the user, not these references.
+- Verified syntax, preserved original prescriptions and IDs, record counts/types/planned status, phase boundaries, 136/145/147/148 bpm transitions and invalid HR inputs. Browser QA covers desktop and a 390px mobile iframe, exercise image loading, no horizontal overflow on checked views, set toggle/progress, rest timer, running controls and prefilled record dialog. Existing browser storage format is unchanged.
+
+## Illustrated UI refresh — 2026-10-31
+
+- Added three original, transparent training illustrations in `dist/assets/`: incline dumbbell press, lat pulldown, and barbell squat. They are used on the home page, program cards, and program detail headers.
+- Added larger set controls, per-exercise completion states, an optional automatic rest timer, and a fixed session progress/save bar.
+- Added a mobile bottom navigation, horizontally scrollable program choices that keep the selected card visible, a compact calendar with day details, and a mobile record list.
+- Preserved the source prescriptions, imported records, and existing `training-journal-v1` localStorage format.
+- Verified in the Sites managed preview at desktop and 390px iframe widths: illustrations, navigation, program switching, set progress, automatic rest timer, session save/reload/detail, calendar selection/month navigation, and record search. Confirmed no horizontal page overflow on the tested mobile views. The temporary QA record and mobile wrapper were removed before publication.
