@@ -98,9 +98,7 @@ assert.equal(sqlite.prepare('select count(*) n from inbody_changes').get().n,1);
 console.log('PASS sets, bounds, API persistence, immutable Notion source, concurrent edits and annotation removal');
 
 import { coach, coachOrigin } from '../app/coach.ts';
-import { Script } from 'node:vm';
 const html=readFileSync('coach.html','utf8');
-new Script(html.split('<script>')[1].split('</script>')[0]);
 const config={...env,ARCHIVE:DB};
 const manage=(method='GET',data,auth=token,origin='https://gym-tyo.com')=>coach(new Request('https://gym-tyo.com/api/coach',{
   method,headers:{'Cf-Access-Jwt-Assertion':auth,Origin:origin,'X-Journal-Action':'coach','Content-Type':'application/json'},body:JSON.stringify(data)
@@ -134,6 +132,7 @@ const result=await view(key);
 assert.match(result.headers.get('Cache-Control'),/no-store/);
 const shared=await result.json();
 assert.equal(shared.records.length,2);
+assert.equal(shared.records[0].type,'strength');
 assert.equal(shared.records[0].exercises[0].sets[0].kg,110);
 assert.ok(!JSON.stringify(shared).includes('SECRET'));
 assert.ok(!('measurements' in shared));

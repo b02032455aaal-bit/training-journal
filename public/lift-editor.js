@@ -115,13 +115,13 @@ const LiftEditor = (() => {
     for(const ex of opts.exercises||[])add(ex.name,ex.sets,ex.mode,false);
     if(opts.quickLift)add(opts.quickLift,[{}],last(opts.quickLift)?.ex.mode||'total',false);
   }
-  section.addEventListener('input',e=>{
+  section?.addEventListener('input',e=>{
     if(e.target.matches('.lift-name'))updateHint(e.target.closest('.lift-block'));
     refresh();
   });
-  form.elements.type.addEventListener('change',()=>{suggestedType=false;});
-  form.elements.date.addEventListener('change',()=>section.querySelectorAll('.lift-block').forEach(updateHint));
-  section.addEventListener('click',e=>{
+  form?.elements.type.addEventListener('change',()=>{suggestedType=false;});
+  form?.elements.date.addEventListener('change',()=>section.querySelectorAll('.lift-block').forEach(updateHint));
+  section?.addEventListener('click',e=>{
     const b=e.target.closest('button');
     if(!b)return;
     const d=b.dataset, block=b.closest('.lift-block');
@@ -177,7 +177,7 @@ const LiftEditor = (() => {
         return `<li>${line(s,ex.mode)}${v.estimate!=null?'　推定1RM '+number(+v.estimate.toFixed(1))+' kg':''}</li>`;
       }).join('')}</ol></div>`).join('')}</div>`;
   }
-  form.closest('dialog').addEventListener('close',()=>{
+  form?.closest('dialog').addEventListener('close',()=>{
     if(!form.closest('dialog').open)section.replaceChildren();
   });
   return {start,collect,detail,library,error};

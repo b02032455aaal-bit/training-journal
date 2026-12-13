@@ -3,7 +3,10 @@ import html from "../journal.html?raw";
 export const dynamic = "force-dynamic";
 
 export function GET() {
-  return new Response(html, { headers: {
+  const page = html
+    .replace("日付・記録名・時間", "日付・記録名・種別・時間")
+    .replace(/(lift-editor|analysis|progress)\.js\?v=[^"]+/g, "$1.js?v=coach2");
+  return new Response(page, { headers: {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-cache",
     "Referrer-Policy": "same-origin",

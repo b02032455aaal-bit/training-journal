@@ -6,7 +6,7 @@ const headers = {
   "Cache-Control":"private, no-store", "CDN-Cache-Control":"no-store",
   "X-Robots-Tag":"noindex, noarchive, nofollow", "Referrer-Policy":"no-referrer",
   "X-Content-Type-Options":"nosniff", "Cross-Origin-Resource-Policy":"same-origin",
-  "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+  "Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 };
 const reply = (status:number, data:object={}) => Response.json(data,{status,headers});
 const hex = (bytes:Uint8Array)=>Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("");
@@ -66,7 +66,7 @@ async function view(req:Request,env:Cloudflare.Env) {
     if(r.type==="other"||seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).map(r=>({date:r.date,name:r.name,duration:r.duration,
+  }).map(r=>({date:r.date,name:r.name,type:r.type,duration:r.duration,
     exercises:(r.exercises??[]).map(({name,mode,sets}:Exercise)=>({
       name,mode,sets:sets.map(({kg,reps,warmup})=>({kg,reps,warmup}))
     }))}));
@@ -90,7 +90,11 @@ export async function coach(req:Request,env:Cloudflare.Env,html:string){
     if(origin==="https://gym-tyo.com" && pathname==="/api/coach") return await manage(req,env);
     if(origin===coachOrigin){
       if(pathname==="/coach" && req.method==="GET")
-        return new Response(html,{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+        return new Response(html,{headers:{
+          ...headers,"Content-Type":"text/html; charset=utf-8",
+          "Content-Security-Policy":headers["Content-Security-Policy"]+
+            "; connect-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'"
+        }});
       if(pathname==="/api/coach-view") return await view(req,env);
     }
     return reply(404);

@@ -1,5 +1,6 @@
 'use strict';
 const Analysis = (() => {
+  const coachMode=document.body.hasAttribute('data-coach');
   const M=LiftModel;
   let length=12, field=2, series='sessions', exercise=M.big[1], cursor=length-1;
   const metrics={
@@ -8,6 +9,12 @@ const Analysis = (() => {
     estimate:['種目別 推定1RM','kg'],best:['種目別 最高重量','kg'],
     load:['種目別 総負荷量','kg'],sets:['種目別 セット数','セット']
   };
+  const includeBody=()=>!coachMode||D.shareBody;
+  function spans(){
+    if(!coachMode)return [4,12,26,52];
+    const n=Math.floor((Date.parse(today)-Date.parse(D.start)+86400000*((dow(D.start)+6)%7))/604800000)+1;
+    return [...[4,12].filter(x=>x<n),n];
+  }
   const single=()=>['estimate','best','load','sets'].includes(series);
   const triad=()=>['weight','estimated'].includes(series);
   const md=d=>Number(d.slice(5,7))+'/'+Number(d.slice(8));
@@ -20,7 +27,7 @@ const Analysis = (() => {
     const v=Number(n.toFixed(places));
     return (v>0?'+':'')+format(v,places)+' '+suffix;
   };
-  const link=()=>`<a href="#analysis" class="analysis-link">${icon('analysis')}<strong>トレーニング分析</strong><span>BIG3・総負荷量・InBody</span></a>`;
+  const link=()=>`<a href="#analysis" class="analysis-link">${icon('analysis')}<strong>トレーニング分析</strong><span>BIG3・総負荷量${includeBody()?'・InBody':''}</span></a>`;
   function brief(r) {
     if(!r.exercises?.length)return '';
     const v=M.totals(M.rows([r]));
@@ -41,12 +48,20 @@ const Analysis = (() => {
   function data(){
     const {readings,fields,bodyState}=Progress.composition();
     const stats=M.analyze(Progress.sessions(),readings,today,length,exercise,field);
+    if(coachMode&&stats.start<D.start){
+      stats.start=stats.weeks[0].from=D.start;
+    }
     return {...stats,fields,bodyState};
   }
   function content(){
+    const options=spans();
+    if(coachMode&&(!options.includes(length)||!D.analysisStarted)){
+      D.analysisStarted=true;
+      length=options.at(-1);cursor=length-1;
+    }
     const head=`<div class="an-heading">
-      <div><h1>トレーニング分析</h1><p>筋力・運動量と体組成を週ごとに比較</p></div>
-      <div class="an-switch" aria-label="表示期間">${[4,12,26,52].map(n=>`<button data-span="${n}" aria-pressed="${length===n}">${n}週</button>`).join('')}</div>
+      <div><h1>トレーニング分析</h1><p>筋力・運動量${includeBody()?'と体組成':''}を週ごとに比較</p></div>
+      <div class="an-switch" aria-label="表示期間">${options.map(n=>`<button data-span="${n}" aria-pressed="${length===n}">${coachMode&&n===options.at(-1)?'共有期間':n+'週'}</button>`).join('')}</div>
     </div>`;
     if(!ready||syncError)return head+`<section class="panel" role="status">${syncError?'同期後に分析を再開します。':'実施記録を確認しています…'}</section>`;
     if(!LiftEditor.library().some(n=>M.exerciseKey(n)===M.exerciseKey(exercise)))exercise=M.big[1];
@@ -64,14 +79,14 @@ const Analysis = (() => {
       ${kpi('実施回数',format(activity.length),'回',`${md(start)}〜${md(today)} · 実施 ${totalDays}日`,'data-show="sessions"')}
       ${kpi('総負荷量',format(summary.volume),'kg',coverage?`本セット記録あり ${coverage}件`:'重量・回数の入力待ち','data-show="volume"')}
       ${kpi('本セット数',format(summary.count),'セット',summary.count?`合計 ${format(summary.reps)}回`:'準備セットを除く','data-show="count"')}
-      ${kpi(label+'・週平均',format(latest?.value,1,1),symbol,latest?range(latest)+(change?' · '+change:''):waiting?'同期中…':'測定データなし','data-body-select')}
+      ${!includeBody()?'':kpi(label+'・週平均',format(latest?.value,1,1),symbol,latest?range(latest)+(change?' · '+change:''):waiting?'同期中…':'測定データなし','data-body-select')}
     </div>
     <div class="an-grid">
       <section class="panel an-charts" id="an-chart">
-        <div class="an-title"><h2>実績とInBodyの推移</h2><span>${start.replaceAll('-','/')} 〜 ${md(today)}</span></div>
+        <div class="an-title"><h2>実績${includeBody()?'とInBody':''}の推移</h2><span>${start.replaceAll('-','/')} 〜 ${md(today)}</span></div>
         <div class="an-controls">
           <label><span class="an-dot"></span>トレーニング<select id="an-series">${Object.entries(metrics).map(([k,v])=>`<option value="${k}" ${k===series?'selected':''}>${v[0]}</option>`).join('')}</select></label>
-          <label><span class="an-dot body"></span>InBody<select id="an-field">${[2,1,6,4,3,8,9,5,7,10,11,12].map(i=>`<option value="${i}" ${i===field?'selected':''}>${fields[i][0]}</option>`).join('')}</select></label>
+          ${!includeBody()?'':`<label><span class="an-dot body"></span>InBody<select id="an-field">${(coachMode?[2,1,6]:[2,1,6,4,3,8,9,5,7,10,11,12]).map(i=>`<option value="${i}" ${i===field?'selected':''}>${fields[i][0]}</option>`).join('')}</select></label>`}
         </div>
         ${single()?`<select id="an-pick" aria-label="グラフの種目">${exerciseOptions()}</select>`:''}
         <div class="an-week-nav">
@@ -81,7 +96,7 @@ const Analysis = (() => {
         </div>
         <div class="an-plot" style="--week:${(cursor+.5)*100/length}%;--n:${length}">
           ${plot(weeks,series,metrics[series][0],metrics[series][1],false)}
-          ${bodyState==='owner'?plot(weeks,'value',label+'・週平均',symbol,true):
+          ${!includeBody()?'':bodyState==='owner'||bodyState==='shared'?plot(weeks,'value',label+'・週平均',symbol,true):
             `<p class="an-empty">${waiting?'測定記録を確認しています…':'InBodyの測定記録を取得できません。'} <a href="#inbody">InBodyを開く</a></p>`}
           <div class="an-axis">${weeks.map((w,i)=>i===0||i===length-1||i===Math.floor((length-1)/2)&&length>4?
             `<span style="left:${(i+.5)*100/length}%">${md(w.from)}</span>`:'').join('')}</div>
@@ -91,17 +106,17 @@ const Analysis = (() => {
       </section>
       ${bigCard(a)}
     </div>
-    <section class="panel an-insight">
+    ${!includeBody()?'':`<section class="panel an-insight">
       <h2>期間内の変化</h2>
       ${insight(a)}
-    </section>
+    </section>`}
     ${history(a)}
     <details class="panel an-notes"><summary>集計方法と記録の範囲</summary>
       <p>実施回数は週間レポートと同じ基準です。未来日・予定・休養は除き、Notionの同日同名の記録は1回にまとめます。今週は途中経過です。</p>
       <p>本セット数は重量と回数を入力したセットのうち、準備を除いた数です。総負荷量は各本セットの外部重量（kg）× 回数の合計です。自重への加重分のみを入力した場合、体重は加えません。ダンベルの片手入力は2倍して集計します。</p>
       <p>推定1RMは2〜10回でEpley式「重量 ×（1 ＋ 回数 ÷ 30）」を使い、1回の場合は実際の挙上重量を表示します。11回以上・0 kg・自重への加重は推定対象外です。余力があるセットの推定値は目安です。種目別の最高重量と推定1RMは週ごとの最大値です。</p>
       <p>BIG3はスクワット・ベンチプレス・デッドリフトの総重量入力が対象です。インクラインやルーマニアンなどの別種目は含めません。各種目のベストは別日でも合算し、3種目がそろうまで合計は表示しません。</p>
-      <p>InBodyは日本時間の各日最終測定を使い、項目ごとに記録のある日の平均を取ります。欠測は補完しません。週平均のカードには期間中の最初の測定週との差を表示します。期間内の変化は実施記録と測定の両方がある最初と最後の週を比較します。測定条件や記録の頻度による差があり、因果関係は判定できません。</p>
+      ${!includeBody()?'':`<p>InBodyは日本時間の各日最終測定を使い、項目ごとに記録のある日の平均を取ります。欠測は補完しません。週平均のカードには期間中の最初の測定週との差を表示します。期間内の変化は実施記録と測定の両方がある最初と最後の週を比較します。測定条件や記録の頻度による差があり、因果関係は判定できません。</p>`}
     </details>`;
   }
   function weekTitle(w){return w.from.slice(0,4)+'年 '+range(w)+(w.end===today?'（今週）':'');}
@@ -141,11 +156,11 @@ const Analysis = (() => {
       '前週比 '+diff(w[k]-prev[k],suffix,k==='volume'||k==='load'?2:1):'前週比較なし';
     return `<div class="an-comp">
       <div><span>${metrics[series][0]}</span><b>${loadText(w[series])}</b><small>${delta(series,metrics[series][1])}</small></div>
-      <div><span>${label}（測定${w.days}日）</span><b>${point(w.value,u)}</b><small>${delta('value',field===6?'pt':u)}</small></div>
+      ${!includeBody()?'':`<div><span>${label}（測定${w.days}日）</span><b>${point(w.value,u)}</b><small>${delta('value',field===6?'pt':u)}</small></div>`}
     </div>
     <details class="an-week-list"><summary>この週の記録　${w.sessions}回</summary>
       ${w.events.map(r=>`<button data-record="${esc(r.id)}"><span>${md(r.date)}</span><b>${esc(r.name)}</b>${brief(r)}</button>`).join('')||'<p>実施記録がありません。</p>'}
-      <button data-add-date="${w.end}">＋ この週に記録を追加</button>
+      ${coachMode?'':`<button data-add-date="${w.end}">＋ この週に記録を追加</button>`}
     </details>`;
   }
   function insight(a) {
@@ -165,7 +180,7 @@ const Analysis = (() => {
   function bigCard(a){
     const b=a.recent;
     const n=b.lifts.filter(l=>l.max).length;
-    return `<section class="panel an-big"><div class="an-title"><h2>BIG3</h2><span>直近28日間</span></div>
+    return `<section class="panel an-big"><div class="an-title"><h2>BIG3</h2><span>${coachMode&&D.start>plusDays(today,-27)?'共有期間内':'直近28日間'}</span></div>
       <div class="an-big-total">
         ${[['weight','最高重量の合計',b.weight],['estimated','推定1RMの合計',b.estimated]].map(([k,t,v])=>
           `<button data-show="${k}" aria-pressed="${series===k}"><span>${t}</span><strong>${format(v,k==='estimated'?1:2)}<small>kg</small></strong>${icon('analysis')}</button>`).join('')}
@@ -173,7 +188,7 @@ const Analysis = (() => {
       <div class="an-lifts">${M.big.map((name,i)=>{
         const {max,peak}=b.lifts[i];
         return `<div class="an-lift">
-          <div class="an-lift-head"><h3>${name}</h3><button data-log-lift="${i}" aria-label="${name}を記録">＋ 記録</button></div>
+          <div class="an-lift-head"><h3>${name}</h3>${coachMode?'':`<button data-log-lift="${i}" aria-label="${name}を記録">＋ 記録</button>`}</div>
           <div class="an-values">
             <button data-single="best" data-index="${i}"><span>最高重量</span><b>${unit(max?.kg,'kg')}</b><small>${max?md(max.date)+' · '+max.reps+'回':'未記録'}</small></button>
             <button data-single="estimate" data-index="${i}"><span>推定1RM</span><b>${unit(peak?.estimate,'kg',1)}</b><small>${peak?format(peak.kg)+' kg × '+peak.reps+'回':'対象なし'}</small></button>
@@ -205,13 +220,13 @@ const Analysis = (() => {
     return `<section class="panel an-history">
       <div class="an-title"><h2>種目別の記録</h2><span>${length}週間 · ${t.count||0}セット</span></div>
       <div class="an-hist-controls"><select id="an-exercise" aria-label="履歴の種目">${exerciseOptions()}</select>
-        <button class="button primary" data-log-lift="selected">＋ この種目を記録</button></div>
+        ${coachMode?'':`<button class="button primary" data-log-lift="selected">＋ この種目を記録</button>`}</div>
       <div class="an-hist-stats">${[['best','最高重量',unit(t.max?.kg,'kg')],['estimate','推定1RM',unit(t.peak?.estimate,'kg',1)],
         ['load','総負荷量',unit(t.volume,'kg')],['sets','セット数',unit(t.count,'セット')]].map(([k,n,v])=>
           `<button data-single="${k}"><span>${n}${icon('analysis')}</span><b>${v}</b></button>`).join('')}</div>
       ${historyRows.length?`<div class="an-row an-labels"><span>実施日</span><span>総重量 × 回数</span><span>推定1RM</span><span>総負荷量</span></div>
         ${historyRows.slice(0,6).join('')}${historyRows.length>6?`<details><summary>さらに${historyRows.length-6}件を表示</summary>${historyRows.slice(6).join('')}</details>`:''}`:
-        `<p class="an-empty">この期間に「${esc(exercise)}」の本セットがありません。<a href="#logs">過去の記録に追記する</a></p>`}
+        `<p class="an-empty">この期間に「${esc(exercise)}」の本セットがありません。<a href="#logs">${coachMode?'記録一覧を見る':'過去の記録に追記する'}</a></p>`}
     </section>`;
   }
   function selectWeek(index){
@@ -245,7 +260,7 @@ const Analysis = (() => {
       refresh('[data-span="'+length+'"]');
     }
     if(d.step)selectWeek(cursor+Number(d.step));
-    if(d.logLift) {
+    if(!coachMode&&d.logLift) {
       const name=d.logLift==='selected'?exercise:M.big[Number(d.logLift)];
       openRecord({type:'strength',name,quickLift:name});
     }
