@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>コーチ用レポート | Training Journal</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:30px 16px 64px;max-width:760px;background:#f4f6fa;color:#172543;font:15px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
+header,article>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{color:#2851ce;font-size:12px;letter-spacing:.09em;font-weight:750}
+header span{background:#e3ebff;border-radius:20px;padding:5px 10px}
+h1{font-size:25px;margin:24px 0 0}h2{font-size:18px;margin:28px 0 10px}h3{font-size:17px;margin:0}
+p,time,small{color:#52647e;font-size:13px;margin:5px 0}time{white-space:nowrap}
+article,section{background:white;border:1px solid #e1e6ef;border-radius:16px;padding:16px;margin:10px 0}
+section{background:#2954d6;color:white;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+section b{font-size:clamp(18px,4.5vw,25px);display:block;font-variant-numeric:tabular-nums}
+section span{font-size:12px;color:#e2ebff}
+ul{padding:0;list-style:none;margin:0}li{border-top:1px solid #edf0f7;margin-top:11px;padding-top:11px}
+table{width:100%;font-size:clamp(11px,3.2vw,14px);text-align:right;border-collapse:collapse}
+td,th{border-bottom:1px solid #edf0f7;padding:8px 0}td:first-child,th:first-child{text-align:left}
+button{color:#254fc6;background:white;border:1px solid #c6d4fa;padding:10px 18px;border-radius:10px;font:inherit;cursor:pointer}
+</style></head><body>
+<header>TRAINING JOURNAL <span>閲覧専用</span></header>
+<h1>トレーニング実績</h1><p id="status" role="status">確認中…</p>
+<main></main><button hidden>最新の記録を取得</button>
+<script>
+(()=>{
+  let token=location.hash.slice(1);
+  history.replaceState(null,'',location.pathname);
+  const main=document.querySelector('main'),status=document.querySelector('#status'),button=document.querySelector('button');
+  const add=(parent,tag,label='')=>{
+    const node=document.createElement(tag);
+    node.textContent=label;parent.append(node);return node;
+  };
+  let seq=0,expiry,refresh;
+  function clear(message){
+    ++seq;clearTimeout(expiry);clearTimeout(refresh);
+    main.replaceChildren();status.textContent=message;
+  }
+  function render(data){
+    const {records,measurements,start,end,expires}=data;
+    main.replaceChildren();
+    status.textContent=start+' 〜 '+end+'（日本時間）';
+    let count=0,total=0;
+    for(const r of records)for(const ex of r.exercises)for(const s of ex.sets){
+      if(s.warmup)continue;
+      count++;total+=s.kg*s.reps*(ex.mode==='pair'?2:1);
+    }
+    const stats=add(main,'section');
+    for(const [name,value] of [['実施回数',records.length+' 回'],['本セット',count||'—'],['総負荷量 (kg)',count?total.toLocaleString('ja-JP',{maximumFractionDigits:2}):'—']]){
+      const item=add(stats,'div');add(item,'span',name);add(item,'b',value);
+    }
+    if(count)add(main,'p','総負荷量はアップを除き、両手は左右合計、自重種目は追加重量のみで計算。');
+    if(measurements){
+      add(main,'h2','InBody');
+      if(!measurements.length)add(main,'p','期間内の測定はありません。');
+      else{
+        const table=add(add(main,'article'),'table'),head=add(table,'tr');
+        for(const title of ['測定日','体重 kg','骨格筋 kg','体脂肪 %'])add(head,'th',title);
+        for(const m of measurements){
+          const tr=add(table,'tr');
+          for(const v of [m.date,m.weight,m.muscle,m.fat])add(tr,'td',v??'—');
+        }
+      }
+    }
+    add(main,'h2','実施記録');
+    if(!records.length)add(main,'p','期間内の実績はありません。');
+    for(const r of records){
+      const card=add(main,'article'),row=add(card,'div');
+      add(row,'h3',r.name);add(row,'time',r.date);
+      if(r.duration)add(card,'p',r.duration+' 分');
+      if(!r.exercises.length)add(card,'p','セット詳細未登録');
+      const list=add(card,'ul');
+      for(const ex of r.exercises){
+        const item=add(list,'li');
+        add(item,'strong',ex.name+(ex.mode==='pair'?'（片手重量）':ex.mode==='added'?'（追加重量）':''));
+        add(item,'p',ex.sets.map(s=>(s.warmup?'アップ ':'')+s.kg+' kg × '+s.reps+' 回').join(' ／ '));
+      }
+    }
+    add(main,'p','閲覧期限　'+new Date(expires).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+' JST');
+  }
+  function expired(){
+    button.hidden=true;
+    token='';
+    clear('リンクが無効か、期限が切れています。新しいリンクを依頼してください。');
+  }
+  async function load(){
+    if(!/^[0-9a-f]{64}$/.test(token))return clear('共有されたリンクを末尾まで含めて開いてください。');
+    const n=++seq;
+    clearTimeout(refresh);
+    button.disabled=true;
+    try{
+      const res=await fetch('/api/coach-view',{headers:{Authorization:'Bearer '+token},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+      if(n!==seq)return;
+      if(res.status===401)return expired();
+      if(!res.ok)throw Error();
+      const data=await res.json();
+      if(n!==seq)return;
+      render(data);
+      clearTimeout(expiry);
+      if(data.remaining<86400000)expiry=setTimeout(expired,data.remaining);
+      refresh=setTimeout(load,60000);
+    }catch{
+      if(n!==seq)return;
+      clear('記録を取得できません。接続を確認して再試行してください。');
+    }
+    button.disabled=false;button.hidden=false;
+  }
+  button.onclick=load;
+  document.onvisibilitychange=()=>document.hidden?clear('確認中…'):load();
+  window.onpagehide=()=>clear('確認中…');
+  window.onpageshow=e=>{if(e.persisted)load();};
+  load();
+})();
+</script></body></html>

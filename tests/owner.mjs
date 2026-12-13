@@ -96,3 +96,59 @@ assert.equal((await request('PUT',{...supplement,revision:2,exercises:[]})).stat
 assert.equal((await read()).length,35);
 assert.equal(sqlite.prepare('select count(*) n from inbody_changes').get().n,1);
 console.log('PASS sets, bounds, API persistence, immutable Notion source, concurrent edits and annotation removal');
+
+import { coach, coachOrigin } from '../app/coach.ts';
+import { Script } from 'node:vm';
+const html=readFileSync('coach.html','utf8');
+new Script(html.split('<script>')[1].split('</script>')[0]);
+const config={...env,ARCHIVE:DB};
+const manage=(method='GET',data,auth=token,origin='https://gym-tyo.com')=>coach(new Request('https://gym-tyo.com/api/coach',{
+  method,headers:{'Cf-Access-Jwt-Assertion':auth,Origin:origin,'X-Journal-Action':'coach','Content-Type':'application/json'},body:JSON.stringify(data)
+}),config,html);
+const view=(key,method='GET')=>coach(new Request(coachOrigin+'/api/coach-view',{method,headers:{Authorization:'Bearer '+key}}),config,html);
+const opts={minutes:10080,days:28,body:false};
+assert.equal((await manage('POST',opts,'')).status,401);
+assert.equal((await manage('POST',opts,token,coachOrigin)).status,403);
+assert.equal((await manage('POST',{...opts,minutes:999})).status,400);
+assert.equal((await manage('POST',{...opts,body:'true'})).status,400);
+assert.equal((await view('')).status,401);
+assert.equal((await coach(new Request(coachOrigin+'/api/coach'),config,html)).status,404);
+assert.equal((await coach(new Request(coachOrigin+'/coach'),config,html)).status,200);
+const jstDate=days=>new Date(Date.now()+32400000-86400000*days).toISOString().slice(0,10);
+const date=jstDate(0);
+const stamp=date.replaceAll('-','')+'020000';
+sqlite.exec('DELETE FROM workout_records; DELETE FROM inbody_changes');
+sqlite.prepare('INSERT INTO inbody_changes VALUES(?,?,?)').run('owner-v1',stamp,JSON.stringify([stamp,77,34,53,9,21,13,1700]));
+for(const [i,extra] of [{},{status:'planned'},{date:jstDate(28)},{type:'recovery'},{date:jstDate(-1)},{date:jstDate(27),origin:'notion'},{date:jstDate(27),origin:'notion'}].entries()){
+  sqlite.prepare('INSERT INTO workout_records(user_id,id,payload) VALUES(?,?,?)').run('owner-v1','test'+i,JSON.stringify({
+    name:'Session',date,type:'strength',origin:'local',status:'recorded',note:'SECRET',source:'SECRET',sets:[{name:'SECRET'}],
+    exercises:[{name:'Lift',mode:'total',sets:[{kg:110,reps:10,warmup:false,note:'SECRET'}]}],...extra
+  }));
+}
+const issue=async o=>(await (await manage('POST',o)).json()).url.split('#')[1];
+const key=await issue(opts);
+assert.match(key,/^[0-9a-f]{64}$/);
+assert.ok(!(await (await manage()).text()).includes(key));
+assert.notEqual(sqlite.prepare('SELECT digest FROM coach_access').get().digest,key);
+const result=await view(key);
+assert.match(result.headers.get('Cache-Control'),/no-store/);
+const shared=await result.json();
+assert.equal(shared.records.length,2);
+assert.equal(shared.records[0].exercises[0].sets[0].kg,110);
+assert.ok(!JSON.stringify(shared).includes('SECRET'));
+assert.ok(!('measurements' in shared));
+for(const method of ['POST','PUT','DELETE','PATCH'])assert.equal((await view(key,method)).status,405);
+assert.equal((await manage('DELETE',undefined,key)).status,403);
+assert.equal((await request('GET',undefined,key)).status,403);
+assert.equal((await call(key)).status,403);
+const key2=await issue({...opts,body:true,days:7});
+assert.equal((await view(key)).status,401);
+const limited=await (await view(key2)).json();
+assert.equal(limited.records.length,1);
+assert.deepEqual(limited.measurements,[{date,weight:77,muscle:34,fat:13}]);
+sqlite.exec('UPDATE coach_access SET expires=0');
+assert.equal((await view(key2)).status,401);
+const key3=await issue({...opts,minutes:10});
+assert.equal((await manage('DELETE')).status,200);
+assert.equal((await view(key3)).status,401);
+console.log('PASS coach scope, projection, owner gate, methods, rotation, expiry and revocation');

@@ -27,6 +27,22 @@
   <script defer src="analysis.js?v=1"></script>
   <script defer src="progress.js?v=20261212strength"></script>
   <script defer src="app.js?v=20261212strength"></script>
+  <script defer src="/coach-management.js?v=1"></script>
+  <style>
+    #coach-dialog{line-height:1.7;font-size:14px}
+    #coach-dialog .dialog-heading{align-items:center;margin-bottom:16px}
+    #coach-dialog p{margin:14px 0}
+    #coach-status{background:#edf3ff;color:#23469d;border-radius:10px;padding:12px}
+    #coach-dialog select,#coach-url{display:block;border:1px solid #cfd7e5;padding:10px;border-radius:9px;font:inherit;font-size:16px;background:white;width:100%;color:#18253c}
+    #coach-options{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    #coach-dialog input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#365fe7}
+    #coach-dialog .button{margin:6px 4px 0 0;min-height:44px}
+    #coach-revoke{color:#aa2845}
+    #coach-dialog [hidden]{display:none}
+    #coach-result{border-top:1px solid #dce3ed;margin-top:12px}
+    #coach-dialog button:disabled{opacity:.55}
+    #coach-open+.install-link{margin-top:8px}
+  </style>
 </head>
 <body data-view="overview">
   <a class="skip" href="#main">コンテンツへ移動</a>
@@ -35,6 +51,9 @@
     <div class="workspace"><span class="avatar">Y</span><div><strong>Yusei’s workspace</strong><small>トレーニング日誌</small></div><span class="workspace-dot"></span></div>
     <p class="nav-label">ワークスペース</p>
     <nav aria-label="メインナビゲーション" id="nav"></nav>
+    <button class="install-link" id="coach-open" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8 11l7-5M8 13l7 5"/></svg>コーチに共有
+    </button>
     <button class="install-link" data-install hidden aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 6v8m-3-3 3 3 3-3m-5 7h4"/></svg>ホーム画面に追加
     </button>
@@ -47,6 +66,27 @@
     <footer class="footer"><span>TRAINING JOURNAL</span><span>参照元：Notion · 2026.12.12 カレンダー確認 <a href="#guide">データについて</a></span></footer>
   </div>
   <nav class="mobile-nav" id="mobile-nav" aria-label="モバイルナビゲーション"></nav>
+  <dialog id="coach-dialog" aria-labelledby="coach-title">
+    <div class="dialog-heading"><div><span class="eyebrow">COACH VIEW</span><h2 id="coach-title">コーチに共有</h2></div>
+      <form method="dialog"><button class="icon-button" aria-label="閉じる">×</button></form></div>
+    <p id="coach-status" role="status"></p>
+    <p>リンクを知っている人は誰でも閲覧できます。新しい記録も自動で反映されます。編集・削除はできません。</p>
+    <div id="coach-options">
+      <label>対象期間（毎日更新）<select id="coach-days"><option value="7">直近7日</option><option value="28" selected>直近28日</option><option value="90">直近90日</option></select></label>
+      <label>有効期限<select id="coach-minutes"><option value="10">10分間</option><option value="1440">24時間</option><option value="10080" selected>7日間</option><option value="43200">30日間</option></select></label>
+    </div>
+    <p>日付・記録名・時間・種目・重量・回数・セット数を共有します。予定、休養、メモ、原本リンクは含みません。</p>
+    <label><input type="checkbox" id="coach-body"> InBodyも共有（体重・骨格筋量・体脂肪率）</label>
+    <p><button id="coach-create" class="button primary" disabled>リンクを発行</button>
+      <button id="coach-revoke" class="button" hidden>共有を停止</button></p>
+    <div id="coach-confirm" hidden><p id="coach-question"></p><button class="button primary" id="coach-yes"></button><button class="button" id="coach-no">キャンセル</button></div>
+    <div id="coach-result" hidden>
+      <p>閉じる前にコピーしてください。再表示にはリンクの再発行が必要です。</p>
+      <button id="coach-copy" class="button primary">リンクをコピー</button>
+      <button id="coach-preview" class="button">閲覧画面を開く</button>
+      <input id="coach-url" aria-label="共有URL" hidden readonly autocomplete="off">
+    </div>
+  </dialog>
   <dialog id="install-dialog" aria-labelledby="install-title">
     <div class="dialog-heading">
       <img width="56" height="56" src="/icons/journal-180.png" alt="">
