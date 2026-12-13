@@ -55,7 +55,7 @@ const CoachView=(()=>{
         if(n===sequence)refresh.disabled=retry.disabled=false;
       }
     }
-    if(!/^[0-9a-f]{64}$/.test(token))return clear('共有されたリンクを末尾まで含めて開いてください。');
+    if(!/^(?:preview-)?[0-9a-f]{64}$/.test(token))return clear('共有されたリンクを末尾まで含めて開いてください。');
     refresh.onclick=retry.onclick=load;
     const hide=()=>clear('共有リンクを確認しています…');
     document.addEventListener('visibilitychange',()=>document.hidden?hide():load());

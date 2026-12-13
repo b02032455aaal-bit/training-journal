@@ -1,6 +1,7 @@
 import { owner } from "./access.ts";
 
-export const coachOrigin = "https://training-journal.b0203-2455aaal.workers.dev";
+export const coachOrigin = "https://coach.gym-tyo.com";
+export const legacyOrigin = "https://training-journal.b0203-2455aaal.workers.dev";
 const day = 86400000;
 const headers = {
   "Cache-Control":"private, no-store", "CDN-Cache-Control":"no-store",
@@ -36,6 +37,18 @@ async function manage(req:Request,env:Cloudflare.Env) {
     return reply(200,{active:null});
   }
   const input=await req.json<any>().catch(()=>null);
+  if(input?.preview===true){
+    // Only the authenticated owner can mint a preview. Rotation or revocation
+    // immediately invalidates the join. No plaintext credentials are stored.
+    const now=Date.now();
+    const token="preview-"+hex(crypto.getRandomValues(new Uint8Array(32)));
+    await db.prepare(`CREATE TABLE IF NOT EXISTS coach_previews (
+      uid TEXT PRIMARY KEY, parent TEXT NOT NULL, digest TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL)`).run();
+    const {results}=await db.prepare(`INSERT OR REPLACE INTO coach_previews(uid,parent,digest,expires)
+      SELECT uid,digest,?,min(expires,?) FROM coach_access WHERE uid=? AND expires>? RETURNING expires`)
+      .bind(await digest(token),now+180000,uid,now).all();
+    return results.length?reply(200,{url:coachOrigin+"/coach#"+token}):reply(404);
+  }
   if(![10,1440,10080,43200].includes(input?.minutes)||![7,28,90].includes(input?.days)||typeof input?.body!=="boolean") return reply(400);
   const token=hex(crypto.getRandomValues(new Uint8Array(32)));
   const active={expires:Date.now()+input.minutes*60000,days:input.days,body:Number(input.body)};
@@ -46,11 +59,23 @@ async function manage(req:Request,env:Cloudflare.Env) {
 
 async function view(req:Request,env:Cloudflare.Env) {
   if(req.method!=="GET") return reply(405);
-  const token=req.headers.get("Authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+  const token=req.headers.get("Authorization")?.match(/^Bearer ((?:preview-)?[a-f0-9]{64})$/)?.[1];
   if(!token) return reply(401);
   const now=Date.now();
-  const {results:[grant]}=await env.ARCHIVE.prepare("SELECT uid,expires,days,body FROM coach_access WHERE digest=? AND expires>?")
-    .bind(await digest(token),now).all<Grant>();
+  const hash=await digest(token);
+  let grant:Grant|undefined;
+  if(token.startsWith("preview-")){
+    const exists=await env.ARCHIVE.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name=?").bind("coach_previews").all();
+    if(!exists.results.length)return reply(401);
+    const preview=await env.ARCHIVE.prepare(`SELECT a.uid,min(a.expires,p.expires) AS expires,a.days,a.body
+      FROM coach_previews p JOIN coach_access a ON a.uid=p.uid AND a.digest=p.parent
+      WHERE p.digest=? AND p.expires>? AND a.expires>?`).bind(hash,now,now).all<Grant>();
+    grant=preview.results[0];
+  }else{
+    const access=await env.ARCHIVE.prepare("SELECT uid,expires,days,body FROM coach_access WHERE digest=? AND expires>?")
+      .bind(hash,now).all<Grant>();
+    grant=access.results[0];
+  }
   if(!grant) return reply(401);
   const jst=(offset:number)=>new Date(now+9*3600000-offset*day).toISOString().slice(0,10);
   const start=jst(grant.days-1),end=jst(0);
@@ -88,6 +113,10 @@ export async function coach(req:Request,env:Cloudflare.Env,html:string){
   const {origin,pathname}=new URL(req.url);
   try {
     if(origin==="https://gym-tyo.com" && pathname==="/api/coach") return await manage(req,env);
+    // A Location without a fragment preserves the browser-held token.
+    // Never forward API requests or credentials from the old hostname.
+    if(origin===legacyOrigin && pathname==="/coach" && req.method==="GET")
+      return new Response(null,{status:302,headers:{...headers,Location:coachOrigin+"/coach"}});
     if(origin===coachOrigin){
       if(pathname==="/coach" && req.method==="GET")
         return new Response(html,{headers:{

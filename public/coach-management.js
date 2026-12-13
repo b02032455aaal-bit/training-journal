@@ -1,6 +1,12 @@
 (() => {
   const el = name => document.getElementById('coach-'+name);
   const dialog=el('dialog'), issue=el('create'), revoke=el('revoke');
+  const preview=document.createElement('button');
+  preview.type='button';
+  preview.className='button secondary';
+  preview.textContent='共有中の画面を確認（3分間）';
+  preview.hidden=true;
+  el('status').after(preview);
   let seq=0, busy=false, link='', timer;
   function clear(){
     clearTimeout(timer);
@@ -14,6 +20,7 @@
       : message;
     issue.textContent=active?'リンクを再発行':'リンクを発行';
     revoke.hidden=!active;
+    preview.hidden=!active;
     issue.disabled=revoke.disabled=false;
     if(active){
       const check=()=>{
@@ -29,6 +36,7 @@
     const n=++seq;
     busy=true;
     clear();
+    preview.hidden=true;
     issue.disabled=revoke.disabled=true;
     el('status').textContent='確認中…';
     try{
@@ -50,6 +58,24 @@
       if(n===seq)el('status').textContent='共有状態を確認できません。接続とログインを確認して開き直してください。';
     }finally{if(n===seq)busy=false;}
   }
+  preview.onclick=async()=>{
+    if(busy)return;
+    const n=++seq;
+    busy=true;
+    issue.disabled=revoke.disabled=preview.disabled=true;
+    try{
+      const res=await fetch('/api/coach',{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-Journal-Action':'coach'},
+        body:JSON.stringify({preview:true}),signal:AbortSignal.timeout(15000)});
+      if(!res.ok)throw Error();
+      const {url}=await res.json();
+      if(n===seq&&dialog.open)location.assign(url);
+    }catch{
+      if(n===seq)el('status').textContent='プレビューを開けませんでした。共有状態を再確認してください。';
+    }finally{
+      if(n===seq)busy=issue.disabled=revoke.disabled=preview.disabled=false;
+    }
+  };
   el('open').onclick=()=>{
     document.getElementById('sidebar').classList.remove('open');
     document.getElementById('mobile-menu').setAttribute('aria-expanded','false');
@@ -62,7 +88,7 @@
   };
   dialog.oncancel=e=>{if(busy)e.preventDefault();};
   dialog.querySelector('form').onsubmit=e=>{if(busy)e.preventDefault();};
-  dialog.onclose=()=>{seq++;busy=false;clear();};
+  dialog.onclose=()=>{seq++;busy=preview.disabled=false;clear();};
   window.addEventListener('pagehide',()=>{if(dialog.open)dialog.close();clear();});
   function confirmChange(stop){
     el('confirm').hidden=false;

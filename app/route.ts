@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 export function GET() {
   const page = html
+    .replace("coach-management.js?v=1","coach-management.js?v=3")
     .replace("日付・記録名・時間", "日付・記録名・種別・時間")
     .replace(/(lift-editor|analysis|progress)\.js\?v=[^"]+/g, "$1.js?v=coach2");
   return new Response(page, { headers: {
