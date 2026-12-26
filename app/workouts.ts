@@ -43,6 +43,33 @@ export async function workouts(req:Request, env:Cloudflare.Env) {
   if(typeof user==="number") return reply(user);
   const db=env.DB;
   try {
+    // Separate owner-scoped collection. Snapshots already cover all rows.
+    if(new URL(req.url).searchParams.get("collection")==="menus"){
+      const scope=user+":menus";
+      if(req.method==="GET"){
+        await db.prepare(schema).run();
+        const {results}=await db.prepare("SELECT payload,revision FROM workout_records WHERE user_id=? AND payload IS NOT NULL ORDER BY id")
+          .bind(scope).all<{payload:string,revision:number}>();
+        return reply(200,{menus:results.map(x=>({...JSON.parse(x.payload),revision:x.revision}))});
+      }
+      if(req.headers.get("origin")!==new URL(req.url).origin ||
+         req.headers.get("x-journal-action")!=="menus" ||
+         req.headers.get("content-type")!=="application/json")return reply(403);
+      const raw=await req.text();
+      if(raw.length>40000)return reply(413);
+      const {id,revision,menu}=JSON.parse(raw);
+      const remove=req.method==="DELETE";
+      if(typeof id!=="string" || !/^[a-f0-9-]{36}$/.test(id) ||
+        !Number.isSafeInteger(revision)||revision<0||(remove&&!revision))return reply(400);
+      if(!remove && (!menu || menu.id!==id || !menu.exercises?.length ||
+        !valid({...menu,id:"local-"+id,origin:"local",date:"2000-01-01",status:"planned"})))return reply(400);
+      const stmt=revision===0
+        ? db.prepare(insert).bind(scope,JSON.stringify([menu]))
+        : db.prepare("UPDATE workout_records SET payload=?,revision=revision+1 WHERE user_id=? AND id=? AND revision=? AND payload IS NOT NULL RETURNING id")
+          .bind(remove?null:JSON.stringify(menu),scope,id,revision);
+      const {results}=await stmt.all();
+      return results.length?reply(200,{revision:revision+1}):reply(409);
+    }
     if(req.method==="GET"){
       const {results}=await db.prepare("SELECT payload,revision FROM workout_records WHERE user_id=? AND payload IS NOT NULL ORDER BY id")
         .bind(user).all<{payload:string,revision:number}>();
