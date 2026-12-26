@@ -170,31 +170,76 @@ const CustomMenus = (() => {
         e.sets.every(s=>s && Number.isFinite(s.kg) && s.kg>=0 && s.kg<=2000 &&
           Number.isInteger(s.reps) && s.reps>0 && s.reps<=1000 && typeof s.warmup==='boolean'));
   }
-  function read() {
-    try {
-      const all=JSON.parse(localStorage.getItem(key)??'[]');
-      if(Array.isArray(all) && all.every(valid))return all;
-    } catch {}
-    return null;
+  let menus=null, busy=false, failed=false;
+  const read=()=>menus;
+  async function api(method,body){
+    const res=await fetch('/api/workouts?collection=menus',{method,cache:'no-store',
+      credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(20000),
+      headers:{'Content-Type':'application/json','X-Journal-Action':'menus'},
+      body:body?JSON.stringify(body):undefined});
+    if(res.status===409)return null;
+    if(!res.ok)throw Error('クラウドに接続できません。ログインと通信状態を確認してください。');
+    return res.json();
   }
-  function write(menu,previous) {
-    const all=read();
-    if(!all)throw Error('カスタムメニューを読み込めません。ブラウザの保存設定を確認してください。');
-    const index=previous ? all.findIndex(m=>m.id===previous.id) : -1;
-    if(previous && JSON.stringify(all[index])!==JSON.stringify(previous))
-      throw Error('別の画面で変更されました。画面を再読み込みしてください。');
-    if(!menu)all.splice(index,1);
-    else if(index<0)all.push(menu);
-    else all[index]=menu;
-    try {localStorage.setItem(key,JSON.stringify(all));}
-    catch {throw Error('保存できません。ブラウザの空き容量と保存設定を確認してください。');}
+  async function refresh(){
+    if(busy || document.hidden)return;
+    busy=true;
+    const before=JSON.stringify([menus,failed]);
+    try{
+      let data=await api('GET');
+      if(!Array.isArray(data.menus))throw Error();
+      let raw;
+      try{raw=localStorage.getItem(key);}catch{}
+      if(raw){
+        const legacy=JSON.parse(raw);
+        if(!Array.isArray(legacy)||!legacy.every(valid))throw Error();
+        for(const menu of legacy){
+          // Existing IDs including deleted rows never overwrite newer cloud data.
+          const result=await api('PUT',{menu,id:menu.id,revision:0});
+          if(result && result.revision!==1)throw Error();
+        }
+        data=await api('GET');
+        if(!Array.isArray(data.menus))throw Error();
+        if(localStorage.getItem(key)===raw)localStorage.removeItem(key);
+      }
+      if(!data.menus.every(m=>valid(m)&&Number.isInteger(m.revision)))throw Error();
+      menus=data.menus;
+      failed=false;
+    }catch{failed=true;}
+    finally{busy=false;}
+    if(currentView==='programs' && before!==JSON.stringify([menus,failed])){
+      const node=$('#custom-panel');
+      if(node)node.outerHTML=panel();
+    }
   }
+  async function write(menu,previous){
+    if(busy)throw Error('同期中です。もう一度お試しください。');
+    busy=true;
+    const id=previous?.id||menu.id;
+    try{
+      const result=await api(menu?'PUT':'DELETE',{id,menu,revision:previous?.revision||0});
+      if(!result){
+        failed=true;
+        throw Error('別の端末で変更されました。閉じて最新のメニューを確認してください。');
+      }
+      if(!Number.isInteger(result.revision))throw Error('保存結果を確認できません。');
+      menus=menus.filter(m=>m.id!==id);
+      if(menu)menus.push({...menu,revision:result.revision});
+    }finally{busy=false;if(failed)void refresh();}
+  }
+  window.addEventListener('focus',refresh);
+  window.addEventListener('online',refresh);
+  document.addEventListener('visibilitychange',refresh);
+  document.addEventListener('close',refresh,true);
+  window.addEventListener('hashchange',refresh);
+  setInterval(()=>{if(currentView==='programs')void refresh();},30000);
+  queueMicrotask(refresh);
   function panel() {
     const all=read();
-    if(!all)return '<p class="storage-warning">カスタムメニューを読み込めません。ブラウザの保存設定を確認してください。</p>';
-    return `<section class="panel" style="padding:18px;margin:16px 0">
+    if(!all)return `<p id="custom-panel" class="storage-warning">${failed?'メニュー同期に失敗しました。':'カスタムメニューを同期中…'} <button class="button secondary" data-menu="sync">再同期</button></p>`;
+    return `<section id="custom-panel" class="panel" style="padding:18px;margin:16px 0">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
-        <div><h3 style="margin:0">カスタムメニュー</h3><small>メニューはこのブラウザに保存されます。</small></div>
+        <div><h3 style="margin:0">カスタムメニュー</h3><small>${failed?'同期失敗・前回の内容を表示中':'本人専用クラウドで同期'} <button class="button secondary" data-menu="sync">再同期</button></small></div>
         <div style="display:flex;flex-wrap:wrap;gap:8px">
           <button class="button secondary" data-menu="copy">「${esc(D.programs.find(p=>p.id===activeProgram).name)}」をコピー</button>
           <button class="button primary" data-menu="new">＋ 新規作成</button>
@@ -218,7 +263,7 @@ const CustomMenus = (() => {
     }
     form.querySelector('.eyebrow').textContent=draft?'CUSTOM MENU':'TRAINING LOG';
     form.querySelector('.form-caption').textContent=draft?
-      'このブラウザにのみ保存されます。実績や予定には追加されません。':'本人専用のクラウドに保存されます。Notionへは反映されません。';
+      '本人専用のクラウドに保存されます。実績や予定には追加されません。':'本人専用のクラウドに保存されます。Notionへは反映されません。';
     form.querySelector('[type=submit]').textContent=draft?'メニューを保存':'記録を保存';
     if(draft){
       $('#record-title').textContent=editing.id?'カスタムメニューを編集':'カスタムメニューを作成';
@@ -247,20 +292,22 @@ const CustomMenus = (() => {
       }
     }
   }
-  function save(data,exercises) {
+  async function save(data,exercises) {
     const m={id:editing.id||crypto.randomUUID(),name:data.get('name').trim(),
       type:data.get('type'),duration:Number(data.get('duration'))||null,note:data.get('note').trim(),exercises};
     if(!valid(m))return LiftEditor.error('メニュー名、種目、重量、回数を入力してください。');
-    try {write(m,editing.id?editing:null);}
-    catch(e){return LiftEditor.error(e.message);}
+    $('#record-dialog').inert=true;
+    try {await write(m,editing.id?editing:null);}
+    catch(e){return LiftEditor.error(e.message);}finally{$('#record-dialog').inert=false;}
     $('#record-dialog').close();
     render();
     toast('カスタムメニューを保存しました。');
   }
-  document.addEventListener('click',event=>{
+  document.addEventListener('click',async event=>{
     const b=event.target.closest('[data-menu]');
     if(!b)return;
     const action=b.dataset.menu;
+    if(action==='sync'){await refresh();return toast(failed?'同期に失敗しました。':'同期しました。');}
     if(action==='new')return openRecord({menuDraft:{},type:'strength'});
     if(action==='copy'){
       const p=D.programs.find(x=>x.id===activeProgram);
@@ -274,7 +321,7 @@ const CustomMenus = (() => {
     if(!menu){render();return toast('メニューを再確認してください。');}
     if(action==='remove'){
       if(!confirm('「'+menu.name+'」を削除しますか？ 保存済みの記録と予定は残ります。'))return;
-      try {write(null,menu);render();toast('メニューを削除しました。');}
+      try {await write(null,menu);render();toast('メニューを削除しました。');}
       catch(e){toast(e.message);}
       return;
     }
