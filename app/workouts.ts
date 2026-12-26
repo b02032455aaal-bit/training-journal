@@ -44,8 +44,10 @@ export async function workouts(req:Request, env:Cloudflare.Env) {
   const db=env.DB;
   try {
     // Separate owner-scoped collection. Snapshots already cover all rows.
-    if(new URL(req.url).searchParams.get("collection")==="menus"){
-      const scope=user+":menus";
+    const collection=new URL(req.url).searchParams.get("collection");
+    const routine=collection==="routines";
+    if(routine||collection==="menus"){
+      const scope=user+":"+collection;
       if(req.method==="GET"){
         await db.prepare(schema).run();
         const {results}=await db.prepare("SELECT payload,revision FROM workout_records WHERE user_id=? AND payload IS NOT NULL ORDER BY id")
@@ -53,15 +55,24 @@ export async function workouts(req:Request, env:Cloudflare.Env) {
         return reply(200,{menus:results.map(x=>({...JSON.parse(x.payload),revision:x.revision}))});
       }
       if(req.headers.get("origin")!==new URL(req.url).origin ||
-         req.headers.get("x-journal-action")!=="menus" ||
+         req.headers.get("x-journal-action")!==collection ||
          req.headers.get("content-type")!=="application/json")return reply(403);
       const raw=await req.text();
-      if(raw.length>40000)return reply(413);
+      if(raw.length>(routine?65000:40000))return reply(413);
       const {id,revision,menu}=JSON.parse(raw);
       const remove=req.method==="DELETE";
-      if(typeof id!=="string" || !/^[a-f0-9-]{36}$/.test(id) ||
+      if(typeof id!=="string" || (routine?!["chest","back","legs"].includes(id):!/^[a-f0-9-]{36}$/.test(id)) ||
         !Number.isSafeInteger(revision)||revision<0||(remove&&!revision))return reply(400);
-      if(!remove && (!menu || menu.id!==id || !menu.exercises?.length ||
+      if(routine){
+        const text=(v:unknown)=>typeof v==="string"&&v.length<=60;
+        let count=0;
+        if(req.method!=="PUT"||menu?.id!==id||!Array.isArray(menu.exercises)||menu.exercises.length>40||
+          !menu.exercises.every((e:any)=>e&&typeof e.name==="string"&&e.name.trim()&&e.name.length<=80&&
+            text(e.weight)&&e.weight.trim()&&text(e.reps)&&e.reps.trim()&&
+            Number.isInteger(e.sets)&&e.sets>=1&&e.sets<=100&&(count+=e.sets)<=250&&
+            Number.isInteger(e.rest)&&e.rest>=1&&e.rest<=3600&&
+            Array.isArray(e.targets)&&e.targets.length===e.sets&&e.targets.every((t:any)=>t&&text(t.weight)&&text(t.reps))))return reply(400);
+      }else if(!remove && (!menu || menu.id!==id || !menu.exercises?.length ||
         !valid({...menu,id:"local-"+id,origin:"local",date:"2000-01-01",status:"planned"})))return reply(400);
       const stmt=revision===0
         ? db.prepare(insert).bind(scope,JSON.stringify([menu]))
