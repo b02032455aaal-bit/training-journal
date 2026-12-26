@@ -44,6 +44,54 @@ const LiftEditor = (() => {
       <label><input type="checkbox" class="lift-warm" ${row.warmup?'checked':''}><span>準備</span></label>
       <button type="button" data-drop-set>×</button></div>`;
   }
+  function bulkEdit(block){
+    const rows=block.querySelector('.lift-rows');
+    const work=[...rows.children].filter(row=>!row.querySelector('.lift-warm').checked);
+    const popup=document.createElement('dialog');
+    popup.setAttribute('aria-labelledby','bulk-title');
+    popup.style.cssText='width:min(430px,94vw);padding:20px;border:0;border-radius:18px;color:#172b49;margin:auto';
+    popup.innerHTML=`<form style="display:grid;gap:14px">
+      <h3 id="bulk-title" style="margin:0;overflow-wrap:anywhere">${esc(read(block).name||'種目')}の一括設定</h3>
+      <small>${modeNames[read(block).mode]} · 準備セットは変更しません。</small>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+      ${[['重量 (kg)','kg',0,2000,0.01],['回数','reps',1,1000,1],['セット数','count',1,250,1]].map(([title,key,min,max,step])=>
+        `<label style="font-size:13px">${title}<input style="display:block;width:100%;box-sizing:border-box;border:1px solid #becde1;border-radius:8px;padding:10px 5px;font-size:16px;margin-top:6px" name="${key}" type="number" inputmode="${key==='kg'?'decimal':'numeric'}" required min="${min}" max="${max}" step="${step}"></label>`).join('')}
+      </div>
+      <small>指定した内容で本セットをすべて置き換えます。適用後も1セットずつ変更できます。</small>
+      <div role="alert" style="color:#a12a30"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="button secondary" type="button">キャンセル</button>
+        <button class="button primary" type="submit">適用する</button>
+      </div></form>`;
+    document.body.append(popup);
+    const editor=popup.querySelector('form'), fields=editor.elements;
+    for(const key of ['kg','reps']){
+      const values=new Set(work.map(row=>row.querySelector('.lift-'+key).value));
+      if(values.size===1)fields[key].value=[...values][0];
+      else if(values.size>1)fields[key].placeholder='複数';
+    }
+    fields.count.value=work.length===1 && !fields.kg.value && !fields.reps.value?3:work.length||3;
+    popup.querySelector('button').onclick=()=>popup.close();
+    popup.onclose=()=>popup.remove();
+    editor.onsubmit=event=>{
+      event.preventDefault();
+      const count=fields.count.valueAsNumber;
+      if(section.querySelectorAll('.lift-rows .lift-set').length-work.length+count>250){
+        popup.querySelector('[role=alert]').textContent='全種目の合計を250セット以内にしてください。';
+        return;
+      }
+      const row=setRow({kg:fields.kg.valueAsNumber,reps:fields.reps.valueAsNumber});
+      for(let i=0;i<work.length;i++){
+        if(i<count)work[i].outerHTML=row;
+        else work[i].remove();
+      }
+      if(count>work.length)rows.insertAdjacentHTML('beforeend',row.repeat(count-work.length));
+      refresh();
+      popup.close();
+    };
+    popup.showModal();
+    fields.kg.focus();
+  }
   function add(name='',sets=[{}],mode='total',focus=true) {
     if(focus && suggestedType && !$('#lift-blocks').childElementCount){
       form.elements.type.value='strength';
@@ -58,6 +106,7 @@ const LiftEditor = (() => {
         `<option value="${v}" ${v===mode?'selected':''}>${l}</option>`).join('')}</select>
         <button type="button" data-repeat hidden>前回をコピー</button></div>
       <div class="lift-last"></div>
+      <button type="button" data-bulk style="width:100%;padding:11px 4px;margin:8px 0;background:#eaf1ff;color:#214a92;font-weight:700;border-radius:9px;white-space:normal">重量・回数・セット数を一括設定</button>
       <div class="lift-set lift-labels"><span>#</span><span>重量 (kg)</span><span>回数</span><span>準備</span><span></span></div>
       <div class="lift-rows">${sets.map(setRow).join('')}</div>
       <div class="lift-buttons"><button type="button" data-add-set>＋ セット</button><button type="button" data-clone>直前を複製</button></div>
@@ -207,6 +256,7 @@ const LiftEditor = (() => {
     }
     if(!block)return;
     const rows=block.querySelector('.lift-rows');
+    if('bulk' in d)return bulkEdit(block);
     if('dropEx' in d || ('dropSet' in d && rows.children.length===1)) {
       if(![...rows.querySelectorAll('input[type=number]')].some(i=>i.value) || confirm('この種目の入力欄を削除しますか？'))block.remove();
     } else if('dropSet' in d)b.closest('.lift-set').remove();
