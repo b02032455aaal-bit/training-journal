@@ -154,7 +154,7 @@ function programCard(p,active=false){
 }
 function recordRow(r){return `<button class="record-row" data-record="${esc(r.id)}"><div class="record-date"><strong>${r.date.slice(8)}</strong><span>${r.date.slice(5,7)}月 ${weekday(r.date)}</span></div><div><h3>${esc(r.name)} ${plannedBadge(r)}</h3>${Analysis.brief(r)}<p>${r.duration?`${r.duration}分`:'時間未記録'} · ${r.origin==='notion'?'Notionから取込':'このサイトで記録'}</p></div>${tag(r.type)}<span class="arrow">›</span></button>`;}
 function renderOverview(){const m=today.slice(0,7),monthRecords=records().filter(r=>r.date.startsWith(m)&&!isPlanned(r)),monthPlans=records().filter(r=>r.date.startsWith(m)&&isPlanned(r));const dates=new Set(monthRecords.map(r=>r.date));const daily=D.schedule[dow(today)];const monday=plusDays(today,-((dow(today)+6)%7));return heading('今日も、一歩ずつ。','毎日のトレーニングを、ひとつの場所に。','自分のペースで、着実に。')+`<div class="dashboard-top"><section class="hero"><div class="hero-copy"><span class="eyebrow">BUILD YOUR NEXT CHAPTER</span><h2>積み重ねを、<br>次の強さに。</h2><p>プログラムを選んで、今日の一歩を記録しよう。</p><a class="button primary" href="#programs">プログラムを見る <span>→</span></a></div><div class="hero-art"><img src="assets/chest.png" alt="インクラインダンベルプレスをするトレーニングイラスト" width="512" height="512" fetchpriority="high"></div></section><section class="today-card"><span class="section-label"><span class="dot"></span>今日のルーティン · ${weekday(today)}曜日</span><h3>${daily.name}</h3><p>${daily.detail}</p><span class="tag ${daily.type}">${daily.program?'筋力トレーニング':esc(typeNames[daily.type])}</span><button class="text-button" ${daily.program?`data-program="${daily.program}"`:'data-action="new-record"'}>今日のメニューを${daily.program?'開く':'記録'} <span>→</span></button></section></div>${Progress.summary(monthRecords.length,dates.size,monthPlans.length)}${Analysis.link()}<section><div class="section-head"><div><h2>今週のスケジュール</h2><p>Q3の曜日別ルーティンを表示</p></div><a class="text-button" href="#calendar">カレンダーへ <span>→</span></a></div><div class="week-strip">${Array.from({length:7},(_,i)=>{const d=plusDays(monday,i),s=D.schedule[dow(d)],n=Progress.count(d),plans=records().filter(r=>r.date===d&&isPlanned(r)).length;return `<button class="day-card ${d===today?'today':''}" data-day="${d}" aria-label="${dateLabel(d)} ${s.name} 実施${n}回 予定${plans}件"><span class="day-top"><span>${s.day}</span><strong class="day-number">${Number(d.slice(8))}</strong>${d===today?'<span class="today-pill">TODAY</span>':''}</span><span class="day-name">${s.name}</span><span class="day-type ${n?'has-record':''}"><i></i>${n?`実施 ${n}回`:plans?`予定 ${plans}件`:'記録なし'}</span></button>`;}).join('')}</div></section><div class="dashboard-bottom"><section><div class="section-head"><div><h2>マイプログラム</h2><p>イラストから選んで、トレーニングを始めよう</p></div><a class="text-button" href="#programs">すべて見る <span>→</span></a></div><div class="program-list">${D.programs.map(p=>programCard(p)).join('')}</div>${runningLink()}</section><section><div class="section-head"><div><h2>最近の記録</h2><p>小さな積み重ねを振り返る</p></div><a class="text-button" href="#logs">すべて見る <span>→</span></a></div><div class="recent-list">${records().filter(r=>!isPlanned(r)).slice(0,4).map(recordRow).join('')}</div></section></div>`;}
-function draft(){if(!saved.drafts[activeProgram]||saved.drafts[activeProgram].date!==today)saved.drafts[activeProgram]={date:today,checks:[]};if(!Array.isArray(saved.drafts[activeProgram].checks))saved.drafts[activeProgram].checks=[];return saved.drafts[activeProgram];}
+function draft(){if(Routines.loaded()&&(saved.drafts[activeProgram]?.revision||0)!==Routines.version(activeProgram))saved.drafts[activeProgram]={revision:Routines.version(activeProgram),date:today,checks:[]};if(!saved.drafts[activeProgram]||saved.drafts[activeProgram].date!==today)saved.drafts[activeProgram]={revision:Routines.version(activeProgram),date:today,checks:[]};if(!Array.isArray(saved.drafts[activeProgram].checks))saved.drafts[activeProgram].checks=[];return saved.drafts[activeProgram];}
 function programTypeNav(running=false){return `<nav class="program-type-nav" aria-label="メニューの種類"><a href="#programs/back" ${!running?'aria-current="page"':''}>筋力トレーニング</a><a href="#programs/running" ${running?'aria-current="page"':''}>ランニング</a></nav>`;}
 function runningLink(){return `<a class="running-link" href="#programs/running"><span class="running-link-icon">${icon('clock')}</span><span><strong>自分の心拍に合わせるランニング</strong><small>Zone 2 · 60分 / 原本のペース走</small></span><span class="running-link-value">136–147 <small>bpm</small></span></a>`;}
 const CustomMenus = (() => {
@@ -351,6 +351,150 @@ const CustomMenus = (() => {
   return {panel,configure,save,isDraft:()=>!!editing};
 })();
 
+const Routines=(()=>{
+  const originals=JSON.parse(JSON.stringify(D.programs));
+  let state=[],loaded=false,busy=false,failed=false;
+  const get=id=>state.find(r=>r.id===id);
+  const version=id=>get(id)?.revision||0;
+  const original=id=>originals.find(p=>p.id===id);
+  async function request(body){
+    const res=await fetch('/api/workouts?collection=routines',{method:body?'PUT':'GET',cache:'no-store',
+      credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(20000),
+      headers:{'Content-Type':'application/json','X-Journal-Action':'routines'},
+      body:body?JSON.stringify(body):undefined});
+    if(res.status===409)throw Error('別の端末で更新されました。閉じて再同期してください。');
+    if(!res.ok)throw Error('保存できません。通信環境と入力内容を確認してください。');
+    return res.json();
+  }
+  function apply(next){
+    state=next;
+    for(const p of D.programs){
+      const savedRows=get(p.id)?.exercises;
+      p.exercises=savedRows?.length?savedRows.map(({name,weight,reps,sets,rest,targets})=>{
+        const art=originals.flatMap(x=>x.exercises).find(e=>e.name===name);
+        return {image:art?.image||'assets/'+p.id+'.png',artWide:art?.artWide,name,weight,reps,sets,rest,targets};
+      }):original(p.id).exercises;
+    }
+    if(['overview','programs'].includes(currentView)&&location.hash!=='#programs/running')render();
+  }
+  async function sync(){
+    if(busy||document.hidden||document.querySelector('dialog[open]'))return;
+    busy=true;
+    try{
+      const {menus}=await request();
+      if(!Array.isArray(menus))throw Error();
+      const changed=!loaded||failed||JSON.stringify(menus)!==JSON.stringify(state);
+      loaded=true;failed=false;
+      if(changed)apply(menus);
+    }catch{if(!failed){failed=true;if(currentView==='programs')render();}}
+    finally{busy=false;}
+  }
+  function controls(p){
+    return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px">
+      <button class="button primary" data-routine="edit" ${loaded?'':'disabled'}>通常メニューを編集</button>
+      ${get(p.id)?.exercises.length?'<button class="button secondary" data-routine="reset">初期設定に戻す</button>':''}
+      <small>${failed?'同期失敗':!loaded?'同期中…':get(p.id)?.exercises.length?'カスタム済み · クラウド保存':'標準設定'}</small>
+      <button class="muted-button" data-routine="sync">再読み込み</button></div>`;
+  }
+  const field=(label,key,value,attrs='maxlength="60"')=>`<label style="font-size:13px;min-width:0">${label}<input required data-key="${key}" ${attrs} value="${esc(value)}" style="display:block;width:100%;min-width:0;box-sizing:border-box;padding:9px 5px;font-size:16px;border:1px solid #cad6e7;border-radius:8px;margin-top:4px"></label>`;
+  function card(e){
+    const box=document.createElement('section');
+    box.style.cssText='border:1px solid #dae2ef;border-radius:14px;padding:12px;margin:12px 0';
+    box.innerHTML=`${field('種目名','name',e.name,'maxlength="80" list="routine-names"')}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0">
+      ${field('重量（kg・自重など）','weight',e.weight)}${field('回数','reps',e.reps)}
+      ${field('セット数','sets',e.sets,'type="number" min="1" max="100"')}
+      ${field('休憩（秒）','rest',e.rest,'type="number" min="1" max="3600"')}</div>
+      <details><summary style="cursor:pointer;padding:8px 0">セット別に変更</summary><small>空欄は上の設定を使用</small><div></div></details>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${['↑ 上へ','↓ 下へ','削除'].map((v,i)=>`<button class="button secondary" type="button" data-sort="${i}">${v}</button>`).join('')}</div>`;
+    const list=box.querySelector('details div'),count=box.querySelector('[data-key=sets]');
+    function adjust(){
+      if(!count.checkValidity())return;
+      const n=Number(count.value);
+      while(list.children.length<n){
+        const i=list.children.length,t=e.targets?.[i];
+        list.insertAdjacentHTML('beforeend',`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">${field((i+1)+'セット目 重量','kg',t?.weight||'').replace('required','')}${field('回数','rep',t?.reps||'').replace('required','')}</div>`);
+      }
+
+      [...list.children].forEach((r,i)=>r.style.display=i>=n?'none':'grid');
+    }
+    count.oninput=adjust;adjust();
+    return box;
+  }
+  function edit(p){
+    const revision=version(p.id);
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='width:min(600px,96vw);max-height:90dvh;overflow:auto;margin:auto;padding:16px;border:0;border-radius:18px;color:#183252';
+    dialog.innerHTML=`<form><h2>${esc(p.name)}を編集</h2><p>重量と回数は全セット共通です。異なるセットだけ個別に指定できます。</p>
+      <datalist id="routine-names">${LiftEditor.library().map(n=>`<option value="${esc(n)}"></option>`).join('')}</datalist>
+      <div data-list></div><button type="button" class="button secondary" data-more>＋ 種目を追加</button>
+      <div style="position:sticky;bottom:-16px;background:white;padding:12px 0;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
+      <div role="alert" style="width:100%;color:#a32a36"></div><button type="button" data-close class="button secondary">キャンセル</button><button class="button primary">変更を保存</button></div></form>`;
+    dialog.addEventListener('cancel',event=>{if(dialog.inert)event.preventDefault();});
+    const list=dialog.querySelector('[data-list]');
+    list.append(...p.exercises.map(card));
+    dialog.querySelector('[data-more]').onclick=()=>{
+      const box=card({name:'',weight:'',reps:'',sets:3,rest:60});
+      list.append(box);box.querySelector('input').focus();
+    };
+    list.onclick=ev=>{
+      const b=ev.target.closest('[data-sort]');if(!b)return;
+      const box=b.closest('section');
+      if(b.dataset.sort==='0')box.previousElementSibling?.before(box);
+      if(b.dataset.sort==='1')box.nextElementSibling?.after(box);
+      if(b.dataset.sort==='2'&&confirm('この種目を通常メニューから外しますか？'))box.remove();
+    };
+    dialog.querySelector('form').onsubmit=async ev=>{
+      ev.preventDefault();
+      const rows=[...list.children].map(box=>{
+        const val=(k,x=box)=>x.querySelector('[data-key='+k+']').value.trim();
+        const sets=Number(val('sets'));
+        const targets=[...box.querySelector('details div').children].slice(0,sets).map(x=>({weight:val('kg',x),reps:val('rep',x)}));
+        return {name:val('name'),weight:val('weight'),reps:val('reps'),rest:Number(val('rest')),sets,targets};
+      });
+      const alert=dialog.querySelector('[role=alert]');
+      if(!rows.length||rows.length>40||rows.some(e=>!e.name||!e.weight||!e.reps)||rows.reduce((n,e)=>n+e.sets,0)>250){
+        alert.textContent='種目名・重量・回数を入力し、1〜40種目、合計250セット以内にしてください。';return;
+      }
+      dialog.inert=true;
+      try{if(await save(p.id,revision,rows))dialog.close();}
+      catch(e){alert.textContent=e.message;}
+      finally{dialog.inert=false;}
+    };
+    dialog.onclose=()=>{dialog.remove();sync();};
+    document.body.append(dialog);dialog.showModal();
+  }
+  async function save(id,revision,exercises){
+    if(busy)throw Error('同期中です。もう一度お試しください。');
+    if(saved.drafts[id]?.checks?.length&&!confirm('変更するとこのメニューの完了チェックがリセットされます。続けますか？'))return false;
+    busy=true;
+    try{
+      const menu={id,exercises};
+      const result=await request({id,revision,menu});
+      if(result.revision!==revision+1)throw Error('保存結果を確認できません。');
+      apply([...state.filter(x=>x.id!==id),{...menu,revision:result.revision}]);
+      toast(exercises.length?'通常メニューを保存しました。':'初期設定に戻しました。');
+      return true;
+    }finally{busy=false;}
+  }
+  document.addEventListener('click',async ev=>{
+    const action=ev.target.closest('[data-routine]')?.dataset.routine;
+    if(!action)return;
+    const p=D.programs.find(x=>x.id===activeProgram);
+    if(action==='sync'){await sync();return toast(failed?'同期できませんでした。':'通常メニューを再読み込みしました。');}
+    if(action==='edit')return edit(p);
+    if(action==='reset'&&confirm('この通常メニューを初期設定に戻しますか？')){
+      try{await save(p.id,version(p.id),[]);}catch(e){toast(e.message);sync();}
+    }
+  });
+  window.addEventListener('focus',sync);window.addEventListener('online',sync);
+  document.addEventListener('visibilitychange',sync);
+  setInterval(()=>{if(currentView==='programs')sync();},30000);
+  queueMicrotask(sync);
+  return {controls,version,loaded:()=>loaded};
+})();
+
+function goalWeight(w){return /^\d+(\.\d+)?$/.test(w)?w+' kg':w;}
 function renderPrograms(){
   const p=D.programs.find(p=>p.id===activeProgram), checks=draft().checks;
   const total=p.exercises.reduce((n,e)=>n+e.sets,0), minRest=Math.min(...p.exercises.map(e=>e.rest)), maxRest=Math.max(...p.exercises.map(e=>e.rest));
@@ -359,13 +503,15 @@ function renderPrograms(){
     <div class="program-tabs" aria-label="プログラムを選ぶ">${D.programs.map(x=>programCard(x,x.id===p.id)).join('')}</div>
     <section class="panel program-panel">
       <div class="program-feature ${p.color}"><div class="program-feature-copy"><span class="eyebrow">${p.en}</span><h2>${p.name}</h2><p>${p.day}のルーティン</p><div class="program-metrics"><div><strong>${p.exercises.length}</strong><span>種目</span></div><div><strong>${total}</strong><span>セット</span></div><div><strong>${minRest===maxRest?minRest:minRest+'–'+maxRest}</strong><span>休憩 / 秒</span></div></div></div><img src="assets/${p.id}.png" alt="${p.name}のトレーニングイメージ" width="320" height="320"></div>
+      ${Routines.controls(p)}
       <details class="program-origin"><summary>原本メニューの補足を確認</summary><p>${p.note}</p><a href="https://intriguing-snake-5bf.notion.site/${p.source}" target="_blank" rel="noopener noreferrer">Notionの原本を見る ↗</a></details>
       ${p.warmup?`<div class="warmup"><strong>ウォーミングアップ</strong><ul>${p.warmup.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
       <div class="exercise-toolbar"><div><h3>今日のエクササイズ</h3><p>数字をタップして、セット完了を記録</p></div><label class="auto-rest"><input type="checkbox" id="auto-rest" ${autoRest?'checked':''}><span>完了後に休憩タイマー</span></label></div>
       <div class="exercise-list">${p.exercises.map((e,i)=>{const done=checks.filter(k=>k.startsWith(i+'-')).length;return `
-        <article class="exercise-item ${e.artWide?'has-pair':''} ${done===e.sets?'completed':''}" data-exercise="${i}"><div class="exercise-art ${p.color}"><span class="exercise-index" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><img src="${esc(e.image)}" alt="${esc(e.name)}のイラスト" loading="lazy" width="320" height="320"></div><div class="exercise-body"><div class="exercise-title"><div><h3>${e.name}</h3>${e.alt?`<p>${e.alt}</p>`:''}</div><span class="exercise-completion" data-completion="${i}">${done===e.sets?'完了 ✓':`${done} / ${e.sets}`}</span></div>
-          <div class="exercise-prescription"><span><small>重量</small><strong>${e.weight}</strong></span><span><small>回数</small><strong>${e.reps}<em> 回</em></strong></span><span><small>セット</small><strong>${e.sets}<em> set</em></strong></span></div>
-          <div class="exercise-controls"><div class="set-buttons">${Array.from({length:e.sets},(_,n)=>`<label class="set-check"><input type="checkbox" data-set="${i}-${n}" data-seconds="${e.rest}" aria-label="${e.name} セット${n+1}完了" ${checks.includes(`${i}-${n}`)?'checked':''}><span><b>${n+1}</b><i>✓</i></span></label>`).join('')}</div><button class="rest-button" data-rest="${e.rest}" aria-label="${e.name} 休憩${e.rest}秒を開始">${icon('clock')} <span>${e.rest}秒 休憩</span></button></div>
+        <article class="exercise-item ${e.artWide?'has-pair':''} ${done===e.sets?'completed':''}" data-exercise="${i}"><div class="exercise-art ${p.color}"><span class="exercise-index" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><img src="${esc(e.image)}" alt="${esc(e.name)}のイラスト" loading="lazy" width="320" height="320"></div><div class="exercise-body"><div class="exercise-title"><div><h3>${esc(e.name)}</h3>${e.alt?`<p>${e.alt}</p>`:''}</div><span class="exercise-completion" data-completion="${i}">${done===e.sets?'完了 ✓':`${done} / ${e.sets}`}</span></div>
+          <div class="exercise-prescription"><span><small>重量</small><strong>${esc(goalWeight(e.weight))}</strong></span><span><small>回数</small><strong>${esc(e.reps)}<em> 回</em></strong></span><span><small>セット</small><strong>${e.sets}<em> set</em></strong></span></div>
+          ${e.targets?.some(t=>t.weight||t.reps)?`<p style="font-size:14px;line-height:1.8;overflow-wrap:anywhere">${e.targets.map((t,i)=>t.weight||t.reps?esc((i+1)+'セット目　'+goalWeight(t.weight||e.weight)+' × '+(t.reps||e.reps)+'回'):'').filter(Boolean).join('<br>')}</p>`:''}
+          <div class="exercise-controls"><div class="set-buttons">${Array.from({length:e.sets},(_,n)=>`<label class="set-check"><input type="checkbox" data-set="${i}-${n}" data-seconds="${e.rest}" aria-label="${esc(e.name)} セット${n+1}完了" ${checks.includes(`${i}-${n}`)?'checked':''}><span><b>${n+1}</b><i>✓</i></span></label>`).join('')}</div><button class="rest-button" data-rest="${e.rest}" aria-label="${esc(e.name)} 休憩${e.rest}秒を開始">${icon('clock')} <span>${e.rest}秒 休憩</span></button></div>
         </div></article>`;}).join('')}</div>
       <div class="session-bottom"><div class="session-progress-copy"><span class="session-label">今日の進捗</span><div class="session-count"><strong id="checked-count">${checks.length}</strong> / ${total} <span>セット完了</span></div><div class="progress-track" role="progressbar" aria-label="セットの完了状況" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${checks.length}"><i id="session-progress" style="width:${checks.length/total*100}%"></i></div></div><div class="session-actions"><button class="muted-button" data-action="reset-draft">リセット</button><button class="button primary" data-action="save-session" ${checks.length?'':'disabled'}>セッションを保存 ${icon('check')}</button></div></div>
       <p class="session-caption">チェックは端末に保存されます。「セッションを保存」で種目ごとの実績を入力できます。</p>
@@ -419,7 +565,7 @@ function annotationFor(r){
   const key=name=>name.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
   return Progress.sessions().find(x=>x.origin==='notion'&&x.date===r.date&&key(x.name)===key(r.name));
 }
-function openDetail(id){const r=records().find(r=>r.id===id);if(!r)return;const annotation=annotationFor(r);$('#detail-content').innerHTML=`<div class="dialog-heading"><div><span class="eyebrow">TRAINING RECORD</span><h2 id="detail-title">${esc(r.name)}</h2></div><button class="icon-button" data-close aria-label="閉じる">×</button></div><div class="detail-meta"><span>${r.date.slice(0,4)}年 ${dateLabel(r.date)}</span>${tag(r.type)}${plannedBadge(r)}</div>${isPlanned(r)?'<p class="planned-notice">予定のため、実施回数には含まれません。</p>':''}<div class="detail-meta"><span>時間：${r.duration?esc(r.duration)+'分':'未記録'}</span><span>体感強度：${esc(r.effort||'未記録')}</span></div>${LiftEditor.detail(annotation||r)}<p class="detail-note">${esc(annotation?.exercises?.length?'セット実績はこの日誌で追記しています。Notionの原本は変更していません。':r.note||'メモはありません。')}</p>${Array.isArray(r.sets)?`<div class="detail-sets">完了セット<ul>${r.sets.map(s=>`<li>${esc(s.name)}：${esc(s.done)} / ${esc(s.total)}セット（原本 ${esc(s.weight)} × ${esc(s.reps)}回）</li>`).join('')}</ul><p>原本の指定値は総負荷量に含みません。</p></div>`:''}<div class="dialog-actions">${r.origin==='notion'&&isPlanned(r)&&r.date<=today?'<button class="button secondary" data-copy-plan="'+esc(r.id)+'">実施を記録</button>':''}${annotation?`<button class="button secondary" data-edit="${esc(annotation.id)}">${annotation.exercises?.length?'セットを編集':'セットを追記'}</button>`:''}${r.origin==='notion'?`<a class="button secondary" href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">Notionの記録を見る ↗</a>`:`<button class="muted-button" data-delete="${esc(r.id)}">記録を削除</button><button class="button secondary" data-edit="${esc(r.id)}">記録を編集</button>`}<button class="button primary" data-close>閉じる</button></div>`;$('#detail-dialog').showModal();$('#detail-dialog').scrollTop=0;}
+function openDetail(id){const r=records().find(r=>r.id===id);if(!r)return;const annotation=annotationFor(r);$('#detail-content').innerHTML=`<div class="dialog-heading"><div><span class="eyebrow">TRAINING RECORD</span><h2 id="detail-title">${esc(r.name)}</h2></div><button class="icon-button" data-close aria-label="閉じる">×</button></div><div class="detail-meta"><span>${r.date.slice(0,4)}年 ${dateLabel(r.date)}</span>${tag(r.type)}${plannedBadge(r)}</div>${isPlanned(r)?'<p class="planned-notice">予定のため、実施回数には含まれません。</p>':''}<div class="detail-meta"><span>時間：${r.duration?esc(r.duration)+'分':'未記録'}</span><span>体感強度：${esc(r.effort||'未記録')}</span></div>${LiftEditor.detail(annotation||r)}<p class="detail-note">${esc(annotation?.exercises?.length?'セット実績はこの日誌で追記しています。Notionの原本は変更していません。':r.note||'メモはありません。')}</p>${Array.isArray(r.sets)?`<div class="detail-sets">完了セット<ul>${r.sets.map(s=>`<li>${esc(s.name)}：${esc(s.done)} / ${esc(s.total)}セット（目標 ${esc(s.weight)} × ${esc(s.reps)}回）</li>`).join('')}</ul><p>目標の指定値は総負荷量に含みません。</p></div>`:''}<div class="dialog-actions">${r.origin==='notion'&&isPlanned(r)&&r.date<=today?'<button class="button secondary" data-copy-plan="'+esc(r.id)+'">実施を記録</button>':''}${annotation?`<button class="button secondary" data-edit="${esc(annotation.id)}">${annotation.exercises?.length?'セットを編集':'セットを追記'}</button>`:''}${r.origin==='notion'?`<a class="button secondary" href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">Notionの記録を見る ↗</a>`:`<button class="muted-button" data-delete="${esc(r.id)}">記録を削除</button><button class="button secondary" data-edit="${esc(r.id)}">記録を編集</button>`}<button class="button primary" data-close>閉じる</button></div>`;$('#detail-dialog').showModal();$('#detail-dialog').scrollTop=0;}
 $('#record-form').elements.date.addEventListener('change',e=>{
   const status=$('#record-form').elements.status;
   status.options[0].disabled=e.target.value>today;
@@ -448,7 +594,7 @@ $('#record-form').addEventListener('submit',async e=>{
   $('#record-dialog').close();pendingSession=null;render();
   toast(id?'記録を更新しました。':'トレーニングを記録しました。');
 });
-document.addEventListener('click',async e=>{const b=e.target.closest('button,a,[data-close]');if(!b)return;if(b.hasAttribute('data-close')){b.closest('dialog').close();return;}if(b.dataset.program){activeProgram=b.dataset.program;const next='#programs/'+activeProgram;if(location.hash===next)render();else location.hash=next;}if(b.dataset.record)openDetail(b.dataset.record);if(b.dataset.delete){if(b.dataset.confirm!=='yes'){b.dataset.confirm='yes';b.textContent='削除を確定';return;}const old=saved.records.find(r=>r.id===b.dataset.delete);if(!old||!await changeWorkout(old,old,true))return;$('#detail-dialog').close();render();toast('記録を削除しました。');}if(b.dataset.edit){const r=records().find(r=>r.id===b.dataset.edit);$('#detail-dialog').close();if(r)openRecord(r);}if(b.dataset.rest)startTimer(Number(b.dataset.rest));if(b.dataset.addDate)openRecord({date:b.dataset.addDate});if(b.dataset.day){selectedDay=b.dataset.day;calendarMonth=b.dataset.day.slice(0,7);location.hash='calendar';}if(b.dataset.calendarDay){selectedDay=b.dataset.calendarDay;render();}if(b.dataset.month){const d=new Date(Number(calendarMonth.slice(0,4)),Number(calendarMonth.slice(5))-1+Number(b.dataset.month),1,12);calendarMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;selectedDay=calendarMonth+'-01';render();}const a=b.dataset.action;if(a==='new-record')openRecord(currentView==='analysis'?{type:'strength',name:'筋力トレーニング'}:{});if(a==='calendar-today'){calendarMonth=today.slice(0,7);selectedDay=today;render();}if(a==='clear-filters'){recordFilter={q:'',type:'',month:''};render();}if(a==='reset-draft'){draft().checks=[];persist();render();toast('セットのチェックをリセットしました。');}if(a==='save-session'){const p=D.programs.find(p=>p.id===activeProgram),c=draft().checks;if(!c.length)return;openRecord({name:p.name,type:'strength',session:{program:p.id,count:c.length,sets:p.exercises.map((x,i)=>({name:x.name,done:c.filter(k=>k.startsWith(i+'-')).length,total:x.sets,weight:x.weight,reps:x.reps}))}});}if(a==='export'){if(!ready||syncing||writing){toast('同期後に再試行してください。');return;}const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),records:saved.records},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),link=document.createElement('a');link.href=u;link.download=`training-journal-${today}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('バックアップを書き出しました。');}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button,a,[data-close]');if(!b)return;if(b.hasAttribute('data-close')){b.closest('dialog').close();return;}if(b.dataset.program){activeProgram=b.dataset.program;const next='#programs/'+activeProgram;if(location.hash===next)render();else location.hash=next;}if(b.dataset.record)openDetail(b.dataset.record);if(b.dataset.delete){if(b.dataset.confirm!=='yes'){b.dataset.confirm='yes';b.textContent='削除を確定';return;}const old=saved.records.find(r=>r.id===b.dataset.delete);if(!old||!await changeWorkout(old,old,true))return;$('#detail-dialog').close();render();toast('記録を削除しました。');}if(b.dataset.edit){const r=records().find(r=>r.id===b.dataset.edit);$('#detail-dialog').close();if(r)openRecord(r);}if(b.dataset.rest)startTimer(Number(b.dataset.rest));if(b.dataset.addDate)openRecord({date:b.dataset.addDate});if(b.dataset.day){selectedDay=b.dataset.day;calendarMonth=b.dataset.day.slice(0,7);location.hash='calendar';}if(b.dataset.calendarDay){selectedDay=b.dataset.calendarDay;render();}if(b.dataset.month){const d=new Date(Number(calendarMonth.slice(0,4)),Number(calendarMonth.slice(5))-1+Number(b.dataset.month),1,12);calendarMonth=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;selectedDay=calendarMonth+'-01';render();}const a=b.dataset.action;if(a==='new-record')openRecord(currentView==='analysis'?{type:'strength',name:'筋力トレーニング'}:{});if(a==='calendar-today'){calendarMonth=today.slice(0,7);selectedDay=today;render();}if(a==='clear-filters'){recordFilter={q:'',type:'',month:''};render();}if(a==='reset-draft'){draft().checks=[];persist();render();toast('セットのチェックをリセットしました。');}if(a==='save-session'){const p=D.programs.find(p=>p.id===activeProgram),c=draft().checks;if(!c.length)return;const exercises=p.exercises.every(e=>e.targets)?p.exercises.flatMap((e,i)=>e.name.split(' / ').map(name=>({name,mode:name==='チンニング'?'added':e.name.includes('ダンベル')?'pair':'total',sets:e.targets.flatMap((t,n)=>c.includes(i+'-'+n)?[{kg:/^\d+(?:\.\d+)?(?: *kg)?$/i.test(t.weight||e.weight)?parseFloat(t.weight||e.weight):'',reps:/^\d+$/.test(t.reps||e.reps)?Number(t.reps||e.reps):''}]:[])})).filter(x=>x.sets.length)):[];openRecord({name:p.name,type:'strength',exercises,session:{program:p.id,count:c.length,sets:p.exercises.map((x,i)=>({name:x.name,done:c.filter(k=>k.startsWith(i+'-')).length,total:x.sets,weight:x.weight,reps:x.reps}))}});}if(a==='export'){if(!ready||syncing||writing){toast('同期後に再試行してください。');return;}const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),records:saved.records},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),link=document.createElement('a');link.href=u;link.download=`training-journal-${today}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('バックアップを書き出しました。');}});
 document.addEventListener('change',async e=>{const el=e.target;if(el.id==='auto-rest')autoRest=el.checked;if(el.dataset.set){const d=draft(),key=el.dataset.set;d.checks=el.checked?[...new Set([...d.checks,key])]:d.checks.filter(k=>k!==key);persist();const total=D.programs.find(p=>p.id===activeProgram).exercises.reduce((n,x)=>n+x.sets,0);$('#checked-count').textContent=d.checks.length;$('#session-progress').style.width=d.checks.length/total*100+'%';$('.progress-track').setAttribute('aria-valuenow',d.checks.length);document.querySelector('[data-action="save-session"]').disabled=!d.checks.length;const p=D.programs.find(p=>p.id===activeProgram);p.exercises.forEach((x,i)=>{const n=d.checks.filter(k=>k.startsWith(i+'-')).length;document.querySelector('[data-completion="'+i+'"]').textContent=n===x.sets?'完了 ✓':n+' / '+x.sets;document.querySelector('[data-exercise="'+i+'"]').classList.toggle('completed',n===x.sets);});if(el.checked&&autoRest)startTimer(Number(el.dataset.seconds));}if(el.id==='type-filter'||el.id==='month-filter'){recordFilter[el.id==='type-filter'?'type':'month']=el.value;$('#records-container').innerHTML=recordTable();}if(el.id==='import-file'){if(!navigator.onLine){el.value='';toast('接続が戻ってから読み込んでください。');return;}const file=el.files[0];if(!file)return;try{if(file.size>2*1024*1024)throw Error('large');const v=JSON.parse(await file.text());if(v.version!==1||!Array.isArray(v.records)||v.records.length>10000||!v.records.every(validRecord))throw Error('invalid');const existing=new Set(saved.records.map(r=>r.id));const fresh=v.records.filter(r=>{if(existing.has(r.id)||!r.id.startsWith('local-'))return false;existing.add(r.id);return true;}).map(r=>({...r,origin:'local'}));if(!ready||syncing||writing){toast('同期後に再試行してください。');return;}writing=true;try{const added=await mergeWorkouts(fresh);await refreshWorkouts();toast(added+'件追加。重複・削除済みは除外しました。');}catch{toast('取込を完了できません。再読み込みして件数を確認してください。');}finally{writing=false;}render();}catch(err){toast('このバックアップは読み込めません。書き出したJSONファイルを選んでください。');}el.value='';}});
 document.addEventListener('input',e=>{if(e.target.id==='record-search'){recordFilter.q=e.target.value;$('#records-container').innerHTML=recordTable();}});
 $('#mobile-menu').addEventListener('click',()=>{const open=$('#sidebar').classList.toggle('open');$('#mobile-menu').setAttribute('aria-expanded',String(open));});
