@@ -28,7 +28,7 @@ const LiftEditor = (() => {
     const mode=block.querySelector('select');
     const isBig=M.big.includes(M.canonical(input.value));
     if(!isBig && ![...block.querySelectorAll('input[type=number]')].some(i=>i.value)){
-      mode.value=previous?.ex.mode || (input.value==='チンニング'?'added':'total');
+      mode.value=previous?.ex.mode || catalog.find(row=>row[1]===input.value)?.[3] || (input.value==='チンニング'?'added':'total');
     }
     if(isBig)mode.value='total';
     mode.disabled=isBig;
@@ -100,6 +100,65 @@ const LiftEditor = (() => {
     $('#lift-total').textContent=blocks.length?`本セット ${count}　合計 ${number(M.round(volume))} kg`:'';
     $('#lift-error').textContent='';
   }
+  // Curated Japanese labels and related muscle groups. Guides stay on MuscleWiki.
+  const catalog=[
+    ['胸筋','ベンチプレス','barbell-bench-press'],
+    ['胸筋','インクラインバーベルベンチプレス','barbell-incline-bench-press'],
+    ['胸筋','ダンベルベンチプレス','dumbbell-bench-press','pair'],
+    ['胸筋','インクラインダンベルプレス','dumbbell-incline-bench-press','pair'],
+    ['広背筋','ラットプルダウン','machine-pulldown'],
+    ['広背筋','ベントオーバーロウ','barbell-bent-over-row'],
+    ['僧帽筋','ダンベルシュラッグ','dumbbell-shrug','pair'],
+    ['腰・臀筋・ハムストリングス','デッドリフト','barbell-deadlift'],
+    ['肩','ダンベルサイドレイズ','dumbbell-lateral-raise','pair'],
+    ['肩','ダンベルショルダープレス','dumbbell-overhead-press','pair'],
+    ['上腕二頭筋','バーベルカール','barbell-curl'],
+    ['上腕二頭筋','ダンベルカール','dumbbell-curl'],
+    ['上腕二頭筋','ダンベルハンマーカール','dumbbell-hammer-curl'],
+    ['上腕三頭筋','バーベルスカルクラッシャー','barbell-skullcrusher'],
+    ['上腕三頭筋・胸筋','ケーブルベンチプレス','cable-bench-press'],
+    ['腹筋','クランチ','crunches'],
+    ['腹筋','プレートシットアップ','plate-situp'],
+    ['腹筋','バンドクランチ','band-crunch'],
+    ['大腿四頭筋・臀筋','スクワット','barbell-squat'],
+    ['大腿四頭筋','レッグエクステンション','machine-leg-extension'],
+    ['大腿四頭筋・臀筋','ゴブレットスクワット','dumbbell-goblet-squat'],
+    ['臀筋','バーベルヒップスラスト','barbell-hip-thrust'],
+    ['ハムストリングス・臀筋','ルーマニアンデッドリフト','barbell-romanian-deadlift'],
+    ['ハムストリングス・臀筋','ダンベルルーマニアンデッドリフト','dumbbell-romanian-deadlift','pair'],
+    ['ハムストリングス','バンドレッグカール','band-leg-curl'],
+    ['ふくらはぎ','スタンディングカーフレイズ','machine-standing-calf-raises'],
+    ['ふくらはぎ','シーテッドカーフレイズ','machine-seated-calf-raises']
+  ];
+  const groups=['胸筋','広背筋','僧帽筋','腰','肩','上腕二頭筋','上腕三頭筋','腹筋','大腿四頭筋','臀筋','ハムストリングス','ふくらはぎ'];
+  function browse(){
+    return `<details style="background:#f4f7fe;border-radius:12px;padding:12px;margin:12px 0" id="exercise-browser">
+      <summary style="cursor:pointer;font-weight:700;color:#204889">部位から種目を選ぶ</summary>
+      <select id="muscle-filter" aria-label="トレーニング部位" style="width:100%;margin:12px 0 8px;font-size:16px">
+        <option value="">全部位</option>${groups.map(g=>`<option>${g}</option>`).join('')}
+      </select>
+      <input type="search" id="exercise-query" aria-label="種目検索" placeholder="種目名で検索（例：ダンベル）" style="width:100%;font-size:16px">
+      <div id="exercise-options" style="max-height:245px;overflow:auto;margin:8px 0"></div>
+      <a href="https://musclewiki.com/ja-jp" target="_blank" rel="noopener noreferrer">MuscleWiki の筋肉マップ ↗</a>
+    </details>`;
+  }
+  function filterCatalog(){
+    const group=$('#muscle-filter').value;
+    const query=$('#exercise-query').value.normalize('NFKC').trim().toLowerCase();
+    const results=$('#exercise-options');
+    results.innerHTML=catalog.map(([parts,name,slug],i)=>{
+      if(group && !parts.split('・').includes(group))return '';
+      if(![name,parts,slug.replaceAll('-',' ')].some(x=>x.toLowerCase().includes(query)))return '';
+      return `<div style="display:flex;align-items:center;gap:8px;border-bottom:1px solid #dae2f2;padding:6px 0">
+        <button type="button" data-lift-choice="${i}" style="flex:1;text-align:left;white-space:normal;min-height:44px;background:white;border-radius:8px;padding:8px;color:#183664">
+          ＋ ${name}<small style="display:block;color:#526485">${parts}</small></button>
+        <a style="white-space:nowrap;font-size:13px" aria-label="${name}の解説をMuscleWikiで開く" href="https://musclewiki.com/ja-jp/exercise/${slug}" target="_blank" rel="noopener noreferrer">解説 ↗</a>
+      </div>`;
+    }).join('') || '<p>該当なし。「＋ 種目を追加」から自由に入力できます。</p>';
+    results.scrollTop=0;
+  }
+  section?.addEventListener('change',e=>{if(e.target.id==='muscle-filter')filterCatalog();});
+  section?.addEventListener('keydown',e=>{if(e.target.id==='exercise-query' && e.key==='Enter')e.preventDefault();});
   function start(opts) {
     suggestedType=!opts.id && !opts.type;
     template=(opts.session?.sets||opts.sets||[]).filter(s=>s.done>0&&s.done<=100);
@@ -108,14 +167,17 @@ const LiftEditor = (() => {
       <button type="button" data-template ${!template.length||opts.exercises?.length?'hidden':''}>完了チェックから入力欄を作る</button>
       <p class="lift-hint">同じセッションの種目はまとめて追加できます。</p>
       <div class="lift-picks">${M.big.map((n,i)=>`<button type="button" data-preset="${i}">＋ ${n}</button>`).join('')}</div>
+      ${browse()}
       <p id="lift-help" hidden>バーを含む総重量を入力します。自重のみは0 kg、ダンベル2個は「片手の重量 × 2」を選択。準備セットは集計から除きます。</p>
       <div id="lift-blocks"></div>
       <button type="button" data-add-ex>＋ 種目を追加</button>
       <div id="lift-error" role="alert"></div>`;
+    filterCatalog();
     for(const ex of opts.exercises||[])add(ex.name,ex.sets,ex.mode,false);
     if(opts.quickLift)add(opts.quickLift,[{}],last(opts.quickLift)?.ex.mode||'total',false);
   }
   section?.addEventListener('input',e=>{
+    if(e.target.id==='exercise-query')return filterCatalog();
     if(e.target.matches('.lift-name'))updateHint(e.target.closest('.lift-block'));
     refresh();
   });
@@ -125,6 +187,12 @@ const LiftEditor = (() => {
     const b=e.target.closest('button');
     if(!b)return;
     const d=b.dataset, block=b.closest('.lift-block');
+    if('liftChoice' in d){
+      const [,name,,mode]=catalog[Number(d.liftChoice)];
+      $('#exercise-browser').open=false;
+      add(name,[{}],mode);
+      return;
+    }
     if('addEx' in d || 'preset' in d){
       add(M.big[d.preset]||'');
       return;
