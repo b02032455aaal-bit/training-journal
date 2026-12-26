@@ -157,10 +157,158 @@ function renderOverview(){const m=today.slice(0,7),monthRecords=records().filter
 function draft(){if(!saved.drafts[activeProgram]||saved.drafts[activeProgram].date!==today)saved.drafts[activeProgram]={date:today,checks:[]};if(!Array.isArray(saved.drafts[activeProgram].checks))saved.drafts[activeProgram].checks=[];return saved.drafts[activeProgram];}
 function programTypeNav(running=false){return `<nav class="program-type-nav" aria-label="メニューの種類"><a href="#programs/back" ${!running?'aria-current="page"':''}>筋力トレーニング</a><a href="#programs/running" ${running?'aria-current="page"':''}>ランニング</a></nav>`;}
 function runningLink(){return `<a class="running-link" href="#programs/running"><span class="running-link-icon">${icon('clock')}</span><span><strong>自分の心拍に合わせるランニング</strong><small>Zone 2 · 60分 / 原本のペース走</small></span><span class="running-link-value">136–147 <small>bpm</small></span></a>`;}
+const CustomMenus = (() => {
+  const key = STORE + '-menus-v1';
+  const form = $('#record-form');
+  let editing = null;
+  function valid(m) {
+    return m && typeof m.id==='string' && /^[a-f0-9-]{36}$/.test(m.id) &&
+      validRecord({...m,date:today}) && m.name.trim() && m.type!=='recovery' &&
+      Array.isArray(m.exercises) && m.exercises.length>0 && m.exercises.length<=40 &&
+      m.exercises.every(e=>e && typeof e.name==='string' && e.name.trim() && e.name.length<=80 &&
+        ['total','pair','added'].includes(e.mode) && Array.isArray(e.sets) && e.sets.length &&
+        e.sets.every(s=>s && Number.isFinite(s.kg) && s.kg>=0 && s.kg<=2000 &&
+          Number.isInteger(s.reps) && s.reps>0 && s.reps<=1000 && typeof s.warmup==='boolean'));
+  }
+  function read() {
+    try {
+      const all=JSON.parse(localStorage.getItem(key)??'[]');
+      if(Array.isArray(all) && all.every(valid))return all;
+    } catch {}
+    return null;
+  }
+  function write(menu,previous) {
+    const all=read();
+    if(!all)throw Error('カスタムメニューを読み込めません。ブラウザの保存設定を確認してください。');
+    const index=previous ? all.findIndex(m=>m.id===previous.id) : -1;
+    if(previous && JSON.stringify(all[index])!==JSON.stringify(previous))
+      throw Error('別の画面で変更されました。画面を再読み込みしてください。');
+    if(!menu)all.splice(index,1);
+    else if(index<0)all.push(menu);
+    else all[index]=menu;
+    try {localStorage.setItem(key,JSON.stringify(all));}
+    catch {throw Error('保存できません。ブラウザの空き容量と保存設定を確認してください。');}
+  }
+  function panel() {
+    const all=read();
+    if(!all)return '<p class="storage-warning">カスタムメニューを読み込めません。ブラウザの保存設定を確認してください。</p>';
+    return `<section class="panel" style="padding:18px;margin:16px 0">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
+        <div><h3 style="margin:0">カスタムメニュー</h3><small>メニューはこのブラウザに保存されます。</small></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="button secondary" data-menu="copy">「${esc(D.programs.find(p=>p.id===activeProgram).name)}」をコピー</button>
+          <button class="button primary" data-menu="new">＋ 新規作成</button>
+        </div>
+      </div>
+      ${all.map(m=>`<div data-mid="${m.id}" style="border-top:1px solid #dde4ef;margin-top:16px;padding-top:14px;overflow-wrap:anywhere">
+        <strong>${esc(m.name)}</strong> · ${m.exercises.length}種目 · ${m.exercises.reduce((n,e)=>n+e.sets.length,0)}セット
+        <p style="margin:6px 0 12px;font-size:14px">${m.exercises.map(e=>esc(e.name)).join(' → ')}</p>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button class="button primary" data-menu="use">記録する</button>
+          <button class="button secondary" data-menu="plan">予定に追加</button>
+          <button class="button secondary" data-menu="edit">編集</button>
+          <button class="button secondary" data-menu="remove">削除</button>
+        </div></div>`).join('')}</section>`;
+  }
+  function configure(opts) {
+    editing=opts.menuDraft || null;
+    const draft=!!editing;
+    for(const name of ['date','status','effort']){
+      form.elements[name].closest('label').style.display=draft?'none':'';
+    }
+    form.querySelector('.eyebrow').textContent=draft?'CUSTOM MENU':'TRAINING LOG';
+    form.querySelector('.form-caption').textContent=draft?
+      'このブラウザにのみ保存されます。実績や予定には追加されません。':'本人専用のクラウドに保存されます。Notionへは反映されません。';
+    form.querySelector('[type=submit]').textContent=draft?'メニューを保存':'記録を保存';
+    if(draft){
+      $('#record-title').textContent=editing.id?'カスタムメニューを編集':'カスタムメニューを作成';
+      form.elements.name.value=opts.name||'';
+      $('#lift-editor .lift-hint').textContent='目標の重量と回数を入力します。自重は0 kgです。';
+    }
+    if(!opts.id && !opts.session && !opts.quickLift && !draft){
+      const all=read();
+      if(all?.length){
+        const label=document.createElement('label');
+        label.className='full';
+        label.innerHTML='カスタムメニュー<select><option value="">保存したメニューを選択</option>'+
+          all.map((m,i)=>`<option value="${i}">${esc(m.name)}</option>`).join('')+'</select>';
+        label.querySelector('select').onchange=event=>{
+          const m=all[event.target.value];
+          event.target.value='';
+          if(!m || !confirm('日付とステータスを維持し、メニューと入力内容を置き換えますか？'))return;
+          form.elements.name.value=m.name;
+          form.elements.type.value=m.type;
+          form.elements.duration.value=m.duration||'';
+          form.elements.note.value=m.note||'';
+          LiftEditor.start(m);
+        };
+        label.dataset.picker='';
+        form.elements.name.closest('label').before(label);
+      }
+    }
+  }
+  function save(data,exercises) {
+    const m={id:editing.id||crypto.randomUUID(),name:data.get('name').trim(),
+      type:data.get('type'),duration:Number(data.get('duration'))||null,note:data.get('note').trim(),exercises};
+    if(!valid(m))return LiftEditor.error('メニュー名、種目、重量、回数を入力してください。');
+    try {write(m,editing.id?editing:null);}
+    catch(e){return LiftEditor.error(e.message);}
+    $('#record-dialog').close();
+    render();
+    toast('カスタムメニューを保存しました。');
+  }
+  document.addEventListener('click',event=>{
+    const b=event.target.closest('[data-menu]');
+    if(!b)return;
+    const action=b.dataset.menu;
+    if(action==='new')return openRecord({menuDraft:{},type:'strength'});
+    if(action==='copy'){
+      const p=D.programs.find(x=>x.id===activeProgram);
+      const exercises=p.exercises.flatMap(e=>e.name.split(' / ').map(name=>({
+        name,mode:name==='チンニング'?'added':e.name.includes('ダンベル')?'pair':'total',
+        sets:Array.from({length:e.sets},()=>({reps:/^\d+$/.test(e.reps)?Number(e.reps):''}))
+      })));
+      return openRecord({menuDraft:{},name:p.name+'（コピー）',type:'strength',exercises});
+    }
+    const menu=read()?.find(m=>m.id===b.closest('[data-mid]').dataset.mid);
+    if(!menu){render();return toast('メニューを再確認してください。');}
+    if(action==='remove'){
+      if(!confirm('「'+menu.name+'」を削除しますか？ 保存済みの記録と予定は残ります。'))return;
+      try {write(null,menu);render();toast('メニューを削除しました。');}
+      catch(e){toast(e.message);}
+      return;
+    }
+    const {name,type,duration,note,exercises}=menu;
+    openRecord({name,type,duration,note,exercises,menuDraft:action==='edit'?menu:null,
+      status:action==='plan'?'planned':'recorded'});
+  });
+  const section=$('#lift-editor');
+  new MutationObserver(changes=>{
+    if(!changes.some(c=>c.target.id==='lift-blocks'))return;
+    for(const block of section.querySelectorAll('.lift-block')){
+      if(block.querySelector('[data-move]'))continue;
+      block.querySelector('.lift-buttons').insertAdjacentHTML('beforeend',
+        '<button type="button" data-move="up">↑ 上へ</button><button type="button" data-move="down">↓ 下へ</button>');
+      block.querySelector('.lift-buttons').style.flexWrap='wrap';
+    }
+  }).observe(section,{childList:true,subtree:true});
+  section.addEventListener('click',event=>{
+    const b=event.target.closest('[data-move]');
+    if(!b)return;
+    const block=b.closest('.lift-block');
+    if(b.dataset.move==='up')block.previousElementSibling?.before(block);
+    else block.nextElementSibling?.after(block);
+    block.querySelector('.lift-kg').dispatchEvent(new Event('input',{bubbles:true}));
+    b.focus();
+  });
+  return {panel,configure,save,isDraft:()=>!!editing};
+})();
+
 function renderPrograms(){
   const p=D.programs.find(p=>p.id===activeProgram), checks=draft().checks;
   const total=p.exercises.reduce((n,e)=>n+e.sets,0), minRest=Math.min(...p.exercises.map(e=>e.rest)), maxRest=Math.max(...p.exercises.map(e=>e.rest));
   return heading('マイプログラム','メニューを選び、今日のセットを積み重ねる。',`2026 Q3 · ${sourceDateLabel}確認`)+programTypeNav()+`
+    ${CustomMenus.panel()}
     <div class="program-tabs" aria-label="プログラムを選ぶ">${D.programs.map(x=>programCard(x,x.id===p.id)).join('')}</div>
     <section class="panel program-panel">
       <div class="program-feature ${p.color}"><div class="program-feature-copy"><span class="eyebrow">${p.en}</span><h2>${p.name}</h2><p>${p.day}のルーティン</p><div class="program-metrics"><div><strong>${p.exercises.length}</strong><span>種目</span></div><div><strong>${total}</strong><span>セット</span></div><div><strong>${minRest===maxRest?minRest:minRest+'–'+maxRest}</strong><span>休憩 / 秒</span></div></div></div><img src="assets/${p.id}.png" alt="${p.name}のトレーニングイメージ" width="320" height="320"></div>
@@ -197,6 +345,7 @@ function openRecord(opts={}){
   pendingSession=opts.session||null;
   const f=$('#record-form'), fields=f.elements;
   const annotation=opts.origin==='notion';
+  f.querySelector('[data-picker]')?.remove();
   f.reset();
   f.classList.toggle('annotation',annotation);
   for(const field of f.querySelectorAll('.form-grid>label>*'))field.disabled=annotation;
@@ -213,6 +362,7 @@ function openRecord(opts={}){
   $('#session-summary').hidden=!pendingSession;
   $('#session-summary').textContent=pendingSession?`${pendingSession.count}セットの完了チェックを一緒に保存します。`:'';
   LiftEditor.start(opts);
+  CustomMenus.configure(opts);
   $('#record-dialog').showModal();
   $('#record-dialog').scrollTop=0;
   if(opts.quickLift)$('#lift-blocks .lift-kg')?.focus();
@@ -235,6 +385,7 @@ $('#record-form').addEventListener('submit',async e=>{
   if(id&&!old)return LiftEditor.error('記録が見つかりません。再読み込みしてください。');
   const exercises=LiftEditor.collect(old?.origin==='notion'?old.type:form.get('type'));
   if(!exercises)return;
+  if(CustomMenus.isDraft())return CustomMenus.save(form,exercises);
   const record=old?.origin==='notion'?{...old,exercises}:{
     ...(old||{}),id:id||'local-'+(crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')),
     origin:'local',status:form.get('date')>today?'planned':form.get('status'),
